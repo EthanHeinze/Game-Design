@@ -6,3 +6,4 @@ export.cfg
 .import/
 *.tmp
 build/
+__pycache__/

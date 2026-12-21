@@ -1,52 +1,74 @@
-# Design notes: combat prototype
+# Design notes: The Hollowing
 
-Everything marked **GUESS** is a placeholder picked to get something playable. None of it is
-decided; it's here to be argued with.
+Everything marked **GUESS** was picked to get something playable. It's here to be argued with.
 
-## The loop
+## Why we are fighting
 
-- Party of 3 fights one enemy. Each member has their own HP and Block.
-- **GUESS: one shared deck.** Each member brings 4 cards (12 total). Every card names its
-  owner. Recruiting a member later would add their cards; upgrading a member would upgrade
-  their cards. The alternative is a hand per member, which is more to track.
-- 3 energy and 5 cards per turn. Unplayed cards are discarded. Discard reshuffles when the
-  draw pile runs out.
-- **GUESS: a downed member's cards stay in the deck but can't be played.** This makes losing
-  a member hurt twice (fewer bodies, clogged draws) and gives healing/protection real value.
-- **GUESS: Block resets at the start of each of your turns.**
+Queen Ysolde lost her daughter and asked for a spell to take the grief away. The spell feeds on
+memory and never stopped: the whole kingdom of Vael is being hollowed out, people left walking
+around with nobody inside. Three people still remember enough to walk to the throne, and each has
+a stake in it:
 
-## The party (GUESS)
+- **Bram, the Warden**, was guarding the princess the day she died.
+- **Kestrel, the Striker**, has a brother, Wren, who has already been hollowed.
+- **Odile, the Mender**, wrote the spell.
 
-| Member | HP | Cards |
+The foes aren't monsters. Each one was somebody, and you find out who when it falls.
+
+## The central choice: release or bind
+
+After every fight (except the last) you choose what happens to the spirit.
+
+| | Release | Bind |
 | --- | --- | --- |
-| Warden (protector) | 30 | Shield Wall x2 (all allies +4 Block), Bash (5 dmg, +3 Block), Challenge (taunt, +4 Block) |
-| Striker (damage) | 22 | Strike x2 (6), Twin Cut (4 x2), Heavy Blow (2 energy, 14) |
-| Mender (support) | 20 | Mend x2 (heal most-hurt ally 6), Ward (+7 Block to the threatened ally), Insight (0 energy, draw 2) |
+| Now | Party heals 3, pick 1 of 3 party cards | Take that foe's Echo card |
+| Card | Tied to a member; dead weight if they're down | Strong, and always playable |
+| Final fight | Queen loses 8 HP | Queen gains 8 HP |
+| Ending | Towards *The Long Morning* | Towards *The New Crown* |
 
-## The enemy (GUESS)
+Binding makes the road easier and the end harder, and it's the same mistake the Queen made. The
+ending depends on the ratio: released at least 3x bound gives the good ending, more bound than
+released gives the dark one, and anything between gives the middle one. All in `RunState.ending()`.
 
-Hollow Colossus, 110 HP. Fixed, telegraphed 4-step cycle:
+## Campaign
 
-1. Slam: 11 to one ally
-2. Sweep: 6 to every ally
-3. Gather: +3 to all its future attacks (stacks)
-4. Crush: 18 to one ally
+Three acts, each a branching map of five rooms and a boss: The Emptied Fields (Hollow Colossus),
+The Drowned Archive (The Archivist), The Crown of Vael (Queen Ysolde, two phases). Rooms are
+fights, elites, encounters, campfires and pedlars. Wounds carry over. Downed members get back up
+with 30% HP after a win. The party fully heals between acts. **GUESS: party cap of 4.**
 
-**GUESS: single-target attacks pick a random living ally when the intent is shown**, so you
-always know who is about to be hit. That's the core party decision: shield them, taunt with
-the Warden, or race the damage. Gather stacking gives the fight a clock.
+## Ways to change the deck
+
+- Card reward after releasing a spirit (1 of 3, can skip)
+- Echo card from binding a spirit
+- Pedlar: buy cards, or pay to remove one (gets pricier each time)
+- Campfire: upgrade a card instead of healing
+- Encounters: story choices that add, remove or upgrade cards, sometimes at a cost
+- Recruit at the start of act 2 (Hexer or Runesmith), who brings 4 cards
+
+Elites and bosses also teach one member a **trait**, a permanent passive.
+
+## Nuance in the fights
+
+- **Relay:** part of a card only works if the last card you played belonged to someone else. This
+  rewards passing the turn around the party, and makes card order matter.
+- **Choosing an ally:** heals and single-target Block now ask who they're for.
+- **Ailments:** Exposed (takes 50% more), Weakened (deals 25% less), Burn. Both sides use the first two.
+- **Forgotten:** dead cards some foes shuffle into your deck for that fight.
+- **Strength** and **Fades** (one use per fight) allow bigger effects without breaking long fights.
+- Each member has a job: the Warden turns Block into damage, the Striker chains off others, the
+  Mender runs tempo and revives, the Hexer builds Burn, the Runesmith feeds Energy and Strength.
 
 ## Balance check
 
-A greedy bot (`tests/run_tests.gd`) wins about **67%** of 500 seeded games, taking about 9.5
-turns, with about 1.9 of 3 members alive at the end. A thoughtful player should do better.
-Treat this as "the numbers aren't broken", not as tuned.
+`tests/run_tests.gd` plays 300 full campaigns each way with a simple greedy bot. It wins about
+36% releasing every spirit and 43% binding every spirit, over 7 to 9 fights a run. Bind-everything
+runs mostly die to the Queen; release-everything runs die all along the road, which is the trade
+we want. A thoughtful player should do better. Treat this as "not broken", not as tuned.
 
 ## Not built yet (ideas, not commitments)
 
-- Clicking to choose targets (heal/Block targets are automatic right now)
-- Multiple enemies, enemy variety, status effects (weak, vulnerable, poison)
-- Reviving downed members
-- Rewards after a fight, recruiting, upgrades, map, run structure
-- Unique art per card (cards currently show their owner's portrait)
-- Hit, block and death animations; sound
+- Fights with more than one enemy
+- Unique art per card
+- Sound and music, attack animations
+- Something that carries over between campaigns

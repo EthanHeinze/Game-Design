@@ -3,9 +3,9 @@ config_version=5
 
 [application]
 
-config/name="Party Deckbuilder Prototype"
-config/description="Gray-box combat prototype for a party-based deckbuilding roguelike."
-run/main_scene="res://scenes/combat.tscn"
+config/name="The Hollowing"
+config/description="A party-based deckbuilding roguelike."
+run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 
 [display]
@@ -16,7 +16,7 @@ window/stretch/mode="canvas_items"
 
 [gui]
 
-theme/custom_font="res://assets/fonts/PixelifySans.ttf"
+theme/custom_font="res://assets/fonts/Jersey15.ttf"
 
 [rendering]
 

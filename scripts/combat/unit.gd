@@ -4,31 +4,48 @@ extends RefCounted
 
 var id: String
 var display_name: String
-var role: String
 var max_hp: int
 var hp: int
 var block: int = 0
 var strength: int = 0
+var burn: int = 0
+## Turns left of each ailment.
+var exposed: int = 0
+var weakened: int = 0
 var taunting: bool = false
+var traits: Array = []
 
 
-func _init(p_id: String, p_name: String, p_max_hp: int, p_role: String = "") -> void:
+func _init(p_id: String, p_name: String, p_max_hp: int) -> void:
 	id = p_id
 	display_name = p_name
 	max_hp = p_max_hp
 	hp = p_max_hp
-	role = p_role
 
 
 func is_alive() -> bool:
 	return hp > 0
 
 
+## What one hit of `base` damage from this unit does to `target`, before Block.
+func attack_value(base: int, target: Unit) -> int:
+	var dmg := float(maxi(base + strength, 0))
+	if weakened > 0:
+		dmg *= 0.75
+	if target != null and target.exposed > 0:
+		dmg *= 1.5
+	return int(floor(dmg))
+
+
 ## Applies damage after block. Returns the HP actually lost.
 func take_damage(amount: int) -> int:
-	var absorbed: int = min(block, amount)
+	var absorbed := mini(block, amount)
 	block -= absorbed
-	var lost: int = min(hp, amount - absorbed)
+	return lose_hp(amount - absorbed)
+
+
+func lose_hp(amount: int) -> int:
+	var lost := mini(hp, amount)
 	hp -= lost
 	return lost
 
@@ -36,7 +53,7 @@ func take_damage(amount: int) -> int:
 func heal(amount: int) -> int:
 	if not is_alive():
 		return 0
-	var gained: int = min(max_hp - hp, amount)
+	var gained := mini(max_hp - hp, amount)
 	hp += gained
 	return gained
 

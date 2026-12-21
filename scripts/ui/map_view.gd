@@ -1,0 +1,84 @@
+class_name MapView
+extends Control
+## The act map: rooms in columns from left to right, joined by paths.
+
+signal room_picked(lane: int)
+
+const ICONS := {"fight": "sword", "elite": "skull", "event": "scroll", "rest": "fire_camp", "shop": "coins", "boss": "crown"}
+const NAMES := {"event": "Encounter", "rest": "Campfire", "shop": "Pedlar"}
+const HINTS := {
+	"fight": "A fight. Win silver, then release or bind the spirit.",
+	"elite": "A hard fight. A party member also learns a trait.",
+	"event": "Something on the road. There's always a choice.",
+	"rest": "Heal the party, or upgrade a card.",
+	"shop": "Buy cards, remove cards, or pay for a hot meal.",
+	"boss": "The end of this act. A party member also learns a trait.",
+}
+const ROOM := Vector2(68, 62)
+
+var _run: RunState
+
+
+func setup(run: RunState) -> MapView:
+	_run = run
+	custom_minimum_size = Vector2(1220, 360)
+	var open := run.open_lanes()
+	for c in RunState.COLUMNS:
+		for l in RunState.LANES:
+			var room = run.map[c][l]
+			if room == null:
+				continue
+			var can_enter: bool = c == run.column + 1 and l in open
+			var here: bool = c == run.column and l == run.lane
+			_add_room(room, c, l, can_enter, here)
+	return self
+
+
+func _center(c: int, l: int) -> Vector2:
+	return Vector2(100 + c * 204, 52 + l * 118)
+
+
+func _add_room(room: Dictionary, c: int, l: int, can_enter: bool, here: bool) -> void:
+	var b := Button.new()
+	b.icon = load("res://assets/icons/%s.png" % ICONS[room["type"]])
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.size = ROOM
+	b.position = _center(c, l) - ROOM / 2
+	b.disabled = not can_enter
+	b.tooltip_text = HINTS[room["type"]]
+	var normal := Kit.panel_box(Kit.PANEL_GOLD if can_enter or here else Kit.PANEL_ARCANE, 6)
+	var hover := Kit.panel_box(Kit.PANEL_GOLD, 2)
+	for state in ["normal", "disabled"]:
+		b.add_theme_stylebox_override(state, normal)
+	for state in ["hover", "pressed"]:
+		b.add_theme_stylebox_override(state, hover)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("icon_disabled_color", Color.WHITE)
+	b.pressed.connect(func(): room_picked.emit(l))
+	add_child(b)
+
+	var title: String = NAMES.get(room["type"], "")
+	if title == "":
+		title = FoeLibrary.FOES[room["id"]]["name"]
+	var name_l := Kit.label("You are here" if here else title, 18, Kit.GOLD if can_enter or here else Kit.DIM, true)
+	name_l.size = Vector2(196, 20)
+	name_l.position = _center(c, l) + Vector2(-98, ROOM.y / 2 + 2)
+	add_child(name_l)
+	if not can_enter and not here:
+		b.modulate = Color(0.5, 0.48, 0.58) if c <= _run.column else Color(0.8, 0.78, 0.86)
+	if can_enter:
+		var tw := b.create_tween().set_loops()
+		tw.tween_property(b, "modulate", Color(1.25, 1.2, 1.1), 0.7)
+		tw.tween_property(b, "modulate", Color.WHITE, 0.7)
+
+
+func _draw() -> void:
+	for c in RunState.COLUMNS - 1:
+		for l in RunState.LANES:
+			for n in _run.map[c][l]["next"]:
+				var on_path: bool = c == _run.column and l == _run.lane
+				var color := Kit.GOLD if on_path else Color(0.62, 0.45, 0.80, 0.25 if c < _run.column else 0.7)
+				var from := _center(c, l) + Vector2(ROOM.x / 2 + 6, 0)
+				var to := _center(c + 1, n) - Vector2(ROOM.x / 2 + 6, 0)
+				draw_dashed_line(from, to, color, 4.0, 10.0)

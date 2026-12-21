@@ -10,13 +10,18 @@ layout is our own. We don't copy or trace anything from any existing game.
   rogue), Mender (white-haired healer, crystal staff).
 - **Enemy (48x48):** Hollow Colossus, a cracked, moss-covered stone golem with an arcane core
   glowing in its hollow chest.
-- **Cards (64x88, shown at 2x):** cream face, thick border in the owner's colour (blue, red,
-  green), rounded pixel corners, a dark art window, and a gold cost gem.
+- **Recruits (32x32):** Hexer (violet hat, lit match, burned diary), Runesmith (goggles, rune hammer).
+- **Foes (48x48):** eleven more, in `tools/foes.py`. Every hollowed foe has the same violet glow
+  where a person used to be. Keep that for any new one.
+- **Icons (12x12 plus outline):** card effects and map rooms.
+- **Cards (76x104, shown at 2x):** cream face, thick border in the owner's colour (one per member,
+  teal for Echoes), rounded pixel corners, a dark art window, and a gold cost gem.
 - **Backdrop:** a slow, banded, posterised swirl shader in deep purple and teal
   (`shaders/swirl_background.gdshader`).
 - **CRT pass:** light scanlines, colour fringing, vignette and glow over the whole screen
   (`shaders/crt_overlay.gdshader`). Keep it subtle so text stays readable.
-- **Font:** Pixelify Sans (SIL Open Font License, see `assets/fonts/PixelifySans-OFL.txt`).
+- **Fonts:** Jersey 15 for everything with numbers in it, because its digits are easy to tell apart.
+  Pixelify Sans for the title only (its 5 looks like an S). Both SIL Open Font License, in `assets/fonts/`.
 
 ## Palette
 

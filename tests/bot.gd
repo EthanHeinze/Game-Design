@@ -1,0 +1,189 @@
+extends RefCounted
+## Greedy autoplayer used to sanity-check balance. Not a real AI: it never
+## plans ahead, so a thoughtful player should beat its numbers.
+
+
+static func play_fight(c: CombatState) -> void:
+	c.start()
+	var guard := 0
+	while c.phase == CombatState.Phase.PLAYER_TURN and guard < 600:
+		guard += 1
+		var best := -1
+		var best_score := 0.0
+		for i in c.hand.size():
+			if c.can_play(i):
+				var s := score(c, c.hand[i])
+				if s > best_score:
+					best_score = s
+					best = i
+		if best == -1:
+			c.end_turn()
+		else:
+			c.play_card(best, pick_ally(c, c.hand[best]))
+
+
+static func pick_ally(c: CombatState, card: CardDef) -> String:
+	if card.effects[0]["type"] == "heal":
+		return c.most_hurt().id
+	var t := c.threatened_member()
+	return (t if t != null else c.most_hurt()).id
+
+
+## Damage `u` would take from the coming move after Block.
+static func incoming(c: CombatState, u: Unit) -> int:
+	if u == null or not u.is_alive():
+		return 0
+	var act := c.intent_attack()
+	if act.is_empty() or (act["target"] == "single" and c.threatened_member() != u):
+		return 0
+	return maxi(c.intent_damage(u) - u.block, 0)
+
+
+static func score(c: CombatState, card: CardDef) -> float:
+	var s := 0.0
+	var owner := c.get_member(card.owner_id)
+	for e in card.effects:
+		if e.get("relay", false) and not c.relay_ready(card):
+			continue
+		var n := float(e.get("amount", 0))
+		match e["type"]:
+			"damage": s += _hit(c, owner, n) * int(e.get("times", 1))
+			"damage_from_block": s += _hit(c, owner, owner.block)
+			"damage_from_burn": s += _hit(c, owner, c.enemy.burn + n)
+			"block":
+				match e.get("target", "self"):
+					"all":
+						for u in c.living_party():
+							s += minf(n, incoming(c, u)) * 1.15
+					"ally": s += minf(n, incoming(c, c.get_member(pick_ally(c, card)))) * 1.15
+					_: s += minf(n, incoming(c, owner)) * 1.15
+			"heal":
+				var units := c.living_party() if e["target"] == "all" else ([c.most_hurt()] as Array[Unit])
+				for u in units:
+					s += minf(n, u.max_hp - u.hp) * 0.9
+			"strength": s += n * (9.0 if e.get("target") == "all" else 6.0)
+			"draw": s += n * 3.0
+			"energy": s += n * 6.0
+			"expose": s += 5.0 * n if c.enemy.exposed == 0 else 2.0
+			"weaken": s += 5.0 * n if c.enemy.weakened == 0 else 1.0
+			"burn": s += n * 1.8
+			"revive": s += 30.0
+			"lose_hp": s -= n
+			"taunt":
+				var t := c.threatened_member()
+				if t != null and t != owner and owner.hp > c.intent_damage(owner):
+					s += 5.0 if t.hp > incoming(c, t) else 14.0
+	return s / (card.cost + 0.5)
+
+
+static func _hit(c: CombatState, owner: Unit, n: float) -> float:
+	var dmg := float(owner.attack_value(int(n), c.enemy)) if owner else n
+	return dmg + (12.0 if dmg >= c.enemy.hp + c.enemy.block else 0.0)
+
+
+## Plays a whole campaign. `bind_all` picks which way every spirit goes.
+## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights"}.
+static func play_run(seed_value: int, bind_all: bool) -> Dictionary:
+	var run := RunState.new_run(seed_value)
+	var fight_seed := seed_value * 100
+	var turns := 0
+	var fights := 0
+	while true:
+		var lanes := run.open_lanes()
+		var room := run.enter(best_lane(run, lanes))
+		match room["type"]:
+			"fight", "elite", "boss":
+				fight_seed += 1
+				fights += 1
+				var c := run.make_combat(room["id"], fight_seed)
+				play_fight(c)
+				turns += c.turn
+				var result := {"won": c.phase == CombatState.Phase.WON, "act": run.act, "foe": room["id"],
+					"ending": run.ending(), "deck": run.deck.size(), "turns": turns, "fights": fights}
+				if not result["won"] or room["id"] == "queen":
+					return result
+				run.finish_fight(c, room["type"])
+				if bind_all:
+					run.bind_spirit(room["id"])
+				else:
+					run.release_spirit()
+					take_card(run, run.card_choices())
+				if room["type"] != "fight":
+					run.learn_trait(run.trait_choices()[0])
+				if room["type"] == "boss":
+					run.next_act()
+					if run.act == 1:
+						run.recruit(run.recruits_available()[seed_value % 2])
+			"rest":
+				if hurt_fraction(run) > 0.3:
+					run.rest()
+				else:
+					upgrade_something(run)
+			"shop":
+				for item in run.make_shop():
+					if run.silver >= item["price"]:
+						run.silver -= item["price"]
+						run.add_card(item["id"], item["up"])
+			"event":
+				for option in Story.EVENTS[room["id"]]["options"]:
+					if run.silver < option.get("needs_silver", 0):
+						continue
+					for screen in run.apply_ops(option["ops"]):
+						match screen:
+							"pick_upgrade": upgrade_something(run)
+							"pick_remove": run.remove_card(0)
+							"rare_reward": take_card(run, run.card_choices(true))
+							"trait": run.learn_trait(run.trait_choices()[0])
+					break
+	return {}
+
+
+static func best_lane(run: RunState, lanes: Array) -> int:
+	var best: int = lanes[0]
+	var best_score := -1
+	for l in lanes:
+		var type: String = run.map[run.column + 1][l]["type"]
+		var s: int = {"boss": 9, "event": 5, "rest": 6 if hurt_fraction(run) > 0.3 else 3, "fight": 4,
+			"shop": 5 if run.silver >= 90 else 1, "elite": 5 if hurt_fraction(run) < 0.2 else 0}[type]
+		if s > best_score:
+			best_score = s
+			best = l
+	return best
+
+
+static func hurt_fraction(run: RunState) -> float:
+	var hp := 0.0
+	var top := 0.0
+	for m in run.members:
+		hp += m["hp"]
+		top += m["max_hp"]
+	return 1.0 - hp / top
+
+
+static func take_card(run: RunState, choices: Array) -> void:
+	# Prefers damage and Block over cards it is too simple to use well.
+	var best: Dictionary = choices[0]
+	var best_value := -1.0
+	for c in choices:
+		var value := 0.0
+		var card := CardLibrary.make(c["id"], c["up"])
+		for e in card.effects:
+			if not e.get("relay", false):
+				var n := float(e.get("amount", 5))
+				match e["type"]:
+					"damage": value += n * int(e.get("times", 1))
+					"block", "heal": value += n * (2.0 if e.get("target") == "all" else 1.0)
+					"burn": value += n * 1.8
+					"draw", "energy", "expose", "weaken": value += n * 3.0
+					"strength": value += n * 6.0
+		value /= card.cost + 0.5
+		if value > best_value:
+			best_value = value
+			best = c
+	run.add_card(best["id"], best["up"])
+
+
+static func upgrade_something(run: RunState) -> void:
+	var options := run.upgradable()
+	if not options.is_empty():
+		run.upgrade_card(options[run.rng.randi_range(0, options.size() - 1)])

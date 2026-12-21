@@ -1,379 +1,294 @@
-extends Control
-## Combat screen: swirling backdrop, party on the left, enemy on the right,
-## hand along the bottom, battle log on the side, CRT pass over everything.
-## Built in code so the layout stays easy to change while the design moves.
+class_name CombatUI
+extends MarginContainer
+## Combat screen: party on the left, enemy on the right, hand along the bottom,
+## battle log on the side. Emits `finished` once the fight is decided.
 
-const SWIRL := preload("res://shaders/swirl_background.gdshader")
-const CRT := preload("res://shaders/crt_overlay.gdshader")
-const PANEL_ARCANE := preload("res://assets/ui/panel_arcane.png")
-const PANEL_GOLD := preload("res://assets/ui/panel_gold.png")
+signal finished(won: bool)
 
-const TEXT := Color(0.95, 0.91, 0.84)
-const GOLD := Color(0.96, 0.77, 0.32)
-const DANGER := Color(1.0, 0.36, 0.36)
-const BLOCK_BLUE := Color(0.55, 0.78, 1.0)
-const HP_COLORS := {
-	"warden": Color(0.30, 0.50, 0.92),
-	"striker": Color(0.88, 0.30, 0.30),
-	"mender": Color(0.33, 0.78, 0.47),
-	"colossus": Color(0.75, 0.40, 1.0),
-}
+const FOE_COLOR := Color(0.75, 0.40, 1.0)
+const HAND_WIDTH := 960
 
 var combat: CombatState
 
 var _party_box: HBoxContainer
 var _enemy_name: Label
-var _enemy_hp: ProgressBar
-var _enemy_hp_label: Label
+var _enemy_bar_slot: Control
+var _enemy_status: Label
+var _enemy_sprite: TextureRect
+var _intent_name: Label
 var _intent_label: Label
 var _hand_box: HBoxContainer
 var _energy_label: Label
 var _piles_label: Label
 var _end_turn_button: Button
 var _log_text: RichTextLabel
-var _result_panel: PanelContainer
-var _result_label: Label
+## Index in hand of a card waiting for the player to choose an ally, or -1.
+var _selected := -1
+var _shown_enemy_hp := -1
+var _shown_hp := {}
 
 
-func _ready() -> void:
+func start(p_combat: CombatState) -> void:
+	combat = p_combat
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		add_theme_constant_override("margin_" + side, 14)
 	_build_layout()
-	_new_combat()
-
-
-func _new_combat() -> void:
-	combat = CombatState.new()
 	combat.changed.connect(_refresh)
-	combat.log_added.connect(_on_log)
+	combat.log_added.connect(func(text): _log_text.append_text(text + "\n"))
 	combat.combat_ended.connect(_on_combat_ended)
-	combat.setup(
-		StarterContent.make_party(),
-		StarterContent.make_starter_deck(),
-		StarterContent.make_enemy(),
-		StarterContent.make_enemy_pattern())
-	_log_text.clear()
-	_result_panel.visible = false
 	combat.start()
 
 
 # ------------------------------------------------------------------ layout
 
 func _build_layout() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg_mat := ShaderMaterial.new()
-	bg_mat.shader = SWIRL
-	bg.material = bg_mat
-	add_child(bg)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
-	add_child(margin)
-	var root := HBoxContainer.new()
-	root.add_theme_constant_override("separation", 14)
-	margin.add_child(root)
-
-	var main := VBoxContainer.new()
+	var root := Kit.hbox(14)
+	add_child(root)
+	var main := Kit.vbox(4)
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.add_theme_constant_override("separation", 8)
 	root.add_child(main)
 
-	# Battlefield: party left, enemy right
 	var field := HBoxContainer.new()
-	field.custom_minimum_size = Vector2(0, 300)
+	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(field)
-	_party_box = HBoxContainer.new()
-	_party_box.add_theme_constant_override("separation", 10)
-	_party_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_party_box = Kit.hbox(8)
 	_party_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	field.add_child(_party_box)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	field.add_child(spacer)
+	field.add_child(Kit.spacer())
 	field.add_child(_build_enemy())
 
-	# Info row
-	var info := HBoxContainer.new()
-	info.add_theme_constant_override("separation", 18)
+	var info := Kit.hbox(18)
 	main.add_child(info)
-	_energy_label = _label(24, GOLD)
+	_energy_label = Kit.label("", 29, Kit.GOLD)
 	info.add_child(_energy_label)
-	_piles_label = _label(16, TEXT.darkened(0.2))
+	_piles_label = Kit.label("", 19, Kit.DIM)
 	_piles_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_piles_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_child(_piles_label)
-	_end_turn_button = _gold_button("End Turn")
-	_end_turn_button.pressed.connect(func(): combat.end_turn())
+	_end_turn_button = Kit.button("End Turn", _on_end_turn)
 	info.add_child(_end_turn_button)
 
-	# Hand
-	_hand_box = HBoxContainer.new()
-	_hand_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_hand_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_hand_box.add_theme_constant_override("separation", 10)
+	_hand_box = Kit.hbox(8, true)
+	_hand_box.custom_minimum_size = Vector2(0, CardView.SIZE.y + CardView.LIFT)
 	main.add_child(_hand_box)
 
-	# Log
-	var log_panel := _panel(PANEL_ARCANE)
+	var log_panel := Kit.panel()
 	log_panel.custom_minimum_size = Vector2(270, 0)
 	root.add_child(log_panel)
-	var log_v := VBoxContainer.new()
+	var log_v := Kit.vbox()
 	log_panel.add_child(log_v)
-	var log_title := _label(16, GOLD)
-	log_title.text = "Battle Log"
-	log_v.add_child(log_title)
+	log_v.add_child(Kit.label("Battle Log", 19, Kit.GOLD))
 	_log_text = RichTextLabel.new()
 	_log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_text.scroll_following = true
-	_log_text.add_theme_font_size_override("normal_font_size", 13)
-	_log_text.add_theme_color_override("default_color", TEXT.darkened(0.1))
+	_log_text.add_theme_font_size_override("normal_font_size", 16)
+	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
 	log_v.add_child(_log_text)
-
-	# Result overlay
-	_result_panel = _panel(PANEL_GOLD)
-	_result_panel.custom_minimum_size = Vector2(420, 200)
-	_result_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_result_panel.position = Vector2(-210, -100)
-	add_child(_result_panel)
-	var rv := VBoxContainer.new()
-	rv.alignment = BoxContainer.ALIGNMENT_CENTER
-	rv.add_theme_constant_override("separation", 16)
-	_result_panel.add_child(rv)
-	_result_label = _label(44, GOLD)
-	_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(_result_label)
-	var again := _gold_button("Fight again")
-	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	again.pressed.connect(_new_combat)
-	rv.add_child(again)
-
-	# CRT pass on top of everything
-	var crt_layer := CanvasLayer.new()
-	crt_layer.layer = 10
-	add_child(crt_layer)
-	var crt := ColorRect.new()
-	crt.set_anchors_preset(Control.PRESET_FULL_RECT)
-	crt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var crt_mat := ShaderMaterial.new()
-	crt_mat.shader = CRT
-	crt.material = crt_mat
-	crt_layer.add_child(crt)
 
 
 func _build_enemy() -> Control:
-	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(300, 0)
+	var v := Kit.vbox(4)
+	v.custom_minimum_size = Vector2(320, 0)
 	v.alignment = BoxContainer.ALIGNMENT_END
-	v.add_theme_constant_override("separation", 6)
 
-	var intent_panel := _panel(PANEL_GOLD)
+	var intent_panel := Kit.panel(Kit.PANEL_GOLD, 7)
 	v.add_child(intent_panel)
-	_intent_label = _label(17, GOLD)
-	_intent_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	intent_panel.add_child(_intent_label)
+	var iv := Kit.vbox(0)
+	intent_panel.add_child(iv)
+	_intent_name = Kit.label("", 20, Kit.GOLD, true)
+	iv.add_child(_intent_name)
+	_intent_label = Kit.prose("", 18, 300, Kit.TEXT, true)
+	_intent_label.add_theme_constant_override("line_spacing", 0)
+	iv.add_child(_intent_label)
 
-	var sprite := _sprite("res://assets/sprites/colossus.png", 5)
-	sprite.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(sprite)
-
-	_enemy_name = _label(20, TEXT)
-	_enemy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_enemy_sprite = Kit.picture("sprites/%s" % combat.enemy.id, 5)
+	v.add_child(_enemy_sprite)
+	_enemy_name = Kit.label(combat.enemy.display_name, 24, Kit.TEXT, true)
 	v.add_child(_enemy_name)
-	var hp := _hp_bar(HP_COLORS["colossus"], 280)
-	_enemy_hp = hp[0]
-	_enemy_hp_label = hp[1]
-	_enemy_hp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(_enemy_hp)
+	_enemy_bar_slot = CenterContainer.new()
+	v.add_child(_enemy_bar_slot)
+	_enemy_status = Kit.label("", 18, Kit.BLUE, true)
+	v.add_child(_enemy_status)
 	return v
 
 
-# ------------------------------------------------------------------ widgets
-
-func _panel(tex: Texture2D) -> PanelContainer:
-	var p := PanelContainer.new()
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.set_texture_margin_all(3)
-	sb.set_content_margin_all(10)
-	p.add_theme_stylebox_override("panel", sb)
-	return p
-
-
-func _label(font_size: int, color: Color = TEXT) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
-	l.add_theme_constant_override("shadow_offset_x", 2)
-	l.add_theme_constant_override("shadow_offset_y", 2)
-	return l
-
-
-func _gold_button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(170, 46)
-	b.add_theme_font_size_override("font_size", 20)
-	var fills := {
-		"normal": Color(0.85, 0.55, 0.16), "hover": Color(0.96, 0.68, 0.22),
-		"pressed": Color(0.70, 0.42, 0.10), "disabled": Color(0.35, 0.30, 0.36),
-	}
-	for state in fills:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = fills[state]
-		sb.border_color = Color(0.11, 0.08, 0.15)
-		sb.set_border_width_all(3)
-		sb.border_width_bottom = 6
-		sb.set_corner_radius_all(4)
-		b.add_theme_stylebox_override(state, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", Color(0.16, 0.08, 0.06))
-	b.add_theme_color_override("font_hover_color", Color(0.16, 0.08, 0.06))
-	b.add_theme_color_override("font_pressed_color", Color(0.16, 0.08, 0.06))
-	b.add_theme_color_override("font_disabled_color", Color(0.6, 0.56, 0.62))
-	return b
-
-
-func _sprite(path: String, scale_factor: int) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = load(path)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.custom_minimum_size = t.texture.get_size() * scale_factor
-	return t
-
-
-## Returns [ProgressBar, Label].
-func _hp_bar(fill: Color, width: int) -> Array:
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(width, 18)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.05, 0.12)
-	bg.border_color = Color(0.11, 0.08, 0.15)
-	bg.set_border_width_all(2)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = fill
-	fg.border_color = fill.darkened(0.4)
-	fg.border_width_bottom = 3
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fg)
-	var l := _label(13, TEXT)
-	l.set_anchors_preset(Control.PRESET_FULL_RECT)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	bar.add_child(l)
-	return [bar, l]
-
-
-func _unit_plate(u: Unit, targeted: bool) -> Control:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+func _unit_plate(u: Unit) -> Control:
+	var v := Kit.vbox(2)
 	v.custom_minimum_size = Vector2(150, 0)
+	var live := combat.phase == CombatState.Phase.PLAYER_TURN
+	var aimed := combat.threatened_member()
+	var attack := combat.intent_attack()
+	var in_danger: bool = live and u.is_alive() and not attack.is_empty() and (attack["target"] == "all" or u == aimed)
+	var choosing := _selected >= 0 and u.is_alive()
 
-	var marker := _label(16, DANGER)
-	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	marker.text = ("TARGET  %d" % combat.intent_damage()) if targeted else " "
+	var marker := Kit.label(" ", 19, Kit.DANGER, true)
+	if choosing:
+		marker.text = "Choose"
+		marker.add_theme_color_override("font_color", Kit.GOLD)
+	elif in_danger:
+		marker.text = "Incoming %d" % combat.intent_damage(u)
 	v.add_child(marker)
 
-	var plate := _panel(PANEL_ARCANE)
+	var plate := Kit.panel(Kit.PANEL_GOLD if choosing else Kit.PANEL_ARCANE)
+	plate.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_on_ally_clicked(u))
+	plate.tooltip_text = _trait_text(u)
+	if choosing:
+		plate.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	v.add_child(plate)
-	var inner := VBoxContainer.new()
-	inner.add_theme_constant_override("separation", 4)
+	var inner := Kit.vbox(4)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(inner)
-
-	var sprite := _sprite("res://assets/sprites/%s.png" % u.id, 4)
-	sprite.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var sprite := Kit.picture("sprites/%s" % u.id, 4)
 	if not u.is_alive():
 		sprite.modulate = Color(0.25, 0.22, 0.3)
 	inner.add_child(sprite)
+	inner.add_child(Kit.label(u.display_name if u.is_alive() else "%s (down)" % u.display_name, 19, Kit.TEXT, true))
+	inner.add_child(Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128))
+	var status := Kit.prose(_status_text(u), 16, 128, Kit.BLUE, true)
+	status.custom_minimum_size.y = 36
+	status.add_theme_constant_override("line_spacing", 0)
+	inner.add_child(status)
 
-	var name_l := _label(16, TEXT)
-	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.text = u.display_name if u.is_alive() else "%s (down)" % u.display_name
-	inner.add_child(name_l)
+	if _shown_hp.get(u.id, u.hp) > u.hp:
+		sprite.modulate = Color(1.0, 0.35, 0.35)
+		create_tween().tween_property(sprite, "modulate", Color.WHITE if u.is_alive() else Color(0.25, 0.22, 0.3), 0.45)
+	_shown_hp[u.id] = u.hp
+	return v
 
-	var hp: Array = _hp_bar(HP_COLORS.get(u.id, Color.GRAY), 128)
-	hp[0].max_value = u.max_hp
-	hp[0].value = u.hp
-	hp[1].text = "%d / %d" % [u.hp, u.max_hp]
-	hp[0].size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	inner.add_child(hp[0])
 
-	var status := _label(14, BLOCK_BLUE)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+func _status_text(u: Unit) -> String:
 	var bits := PackedStringArray()
 	if u.block > 0:
 		bits.append("Block %d" % u.block)
 	if u.taunting:
 		bits.append("Taunt")
-	status.text = "  ".join(bits) if not bits.is_empty() else " "
-	inner.add_child(status)
-	return v
+	if u.strength > 0:
+		bits.append("Strength %d" % u.strength)
+	if u.burn > 0:
+		bits.append("Burn %d" % u.burn)
+	if u.exposed > 0:
+		bits.append("Exposed %d" % u.exposed)
+	if u.weakened > 0:
+		bits.append("Weakened %d" % u.weakened)
+	return "  ".join(bits) if not bits.is_empty() else " "
+
+
+func _trait_text(u: Unit) -> String:
+	var lines := PackedStringArray()
+	for t in u.traits:
+		lines.append("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]])
+	return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ refresh
 
 func _refresh() -> void:
 	var e := combat.enemy
-	_enemy_name.text = e.display_name + (("   +%d STR" % e.strength) if e.strength > 0 else "")
-	_enemy_hp.max_value = e.max_hp
-	_enemy_hp.value = e.hp
-	_enemy_hp_label.text = "%d / %d" % [e.hp, e.max_hp]
+	Kit.clear(_enemy_bar_slot)
+	_enemy_bar_slot.add_child(Kit.hp_bar(e.hp, e.max_hp, FOE_COLOR, 290))
+	_enemy_status.text = _status_text(e)
+	if _shown_enemy_hp > e.hp:
+		_show_hit(_shown_enemy_hp - e.hp)
+	_shown_enemy_hp = e.hp
+	_intent_name.text = "Next: %s" % combat.current_intent()["name"]
 	_intent_label.text = _intent_text()
 
-	for c in _party_box.get_children():
-		c.queue_free()
-	var threatened := combat.threatened_member()
-	var intent := combat.current_intent()
-	var sweep: bool = intent.get("type") == "attack" and intent.get("target") == "all"
-	var live := combat.phase == CombatState.Phase.PLAYER_TURN
+	Kit.clear(_party_box)
 	for u in combat.party:
-		var targeted := live and u.is_alive() and (u == threatened or sweep)
-		_party_box.add_child(_unit_plate(u, targeted))
-
-	for c in _hand_box.get_children():
-		c.queue_free()
-	for i in combat.hand.size():
-		var card := combat.hand[i]
-		var view := CardView.new()
-		view.setup(card, combat.get_member(card.owner_id).display_name, combat.why_unplayable(i))
-		view.played.connect(_on_card_played.bind(i))
-		_hand_box.add_child(view)
+		_party_box.add_child(_unit_plate(u))
+	_refresh_hand()
 
 	_energy_label.text = "Energy %d/%d" % [combat.energy, CombatState.MAX_ENERGY]
-	_piles_label.text = "Turn %d     Draw %d     Discard %d" % [
-		combat.turn, combat.draw_pile.size(), combat.discard_pile.size()]
+	var last := ""
+	if combat.last_owner_id != "":
+		last = "     Last played: %s" % PartyLibrary.member_name(combat.last_owner_id)
+	_piles_label.text = "Turn %d     Draw %d     Discard %d%s" % [
+		combat.turn, combat.draw_pile.size(), combat.discard_pile.size(), last]
+	_piles_label.add_theme_color_override("font_color", Kit.DIM)
+	if _selected >= 0:
+		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
+		_piles_label.add_theme_color_override("font_color", Kit.GOLD)
 	_end_turn_button.disabled = combat.phase != CombatState.Phase.PLAYER_TURN
 
 
+func _refresh_hand() -> void:
+	Kit.clear(_hand_box)
+	var n := combat.hand.size()
+	# Overlap the cards once they no longer fit side by side.
+	var gap := 8
+	if n > 1:
+		gap = mini(8, floori((HAND_WIDTH - n * CardView.SIZE.x) / (n - 1)))
+	_hand_box.add_theme_constant_override("separation", gap)
+	for i in n:
+		var card := combat.hand[i]
+		var view := CardView.new().setup(card, combat.why_unplayable(i), combat.relay_ready(card), i == _selected)
+		view.picked.connect(_on_card_picked.bind(i))
+		_hand_box.add_child(view)
+
+
 func _intent_text() -> String:
-	var intent := combat.current_intent()
-	match intent.get("type"):
-		"attack":
-			if intent.get("target") == "all":
-				return "Next: %s, %d to everyone" % [intent["name"], combat.intent_damage()]
-			var t := combat.threatened_member()
-			return "Next: %s, %d to %s" % [intent["name"], combat.intent_damage(), t.display_name if t else "?"]
-		"buff":
-			return "Next: %s, attacks +%d" % [intent["name"], intent["amount"]]
-	return "?"
+	var bits := PackedStringArray()
+	var aimed := combat.threatened_member()
+	for act in combat.current_intent()["acts"]:
+		var n := int(act.get("amount", 0))
+		var who := "everyone"
+		if act.get("target") == "single":
+			who = aimed.display_name if aimed else "someone"
+		match act["type"]:
+			"attack":
+				var dmg := combat.enemy.attack_value(n, aimed if act["target"] == "single" else null)
+				var times := int(act.get("times", 1))
+				bits.append("%d%s to %s" % [dmg, " x%d" % times if times > 1 else "", who])
+			"strength": bits.append("+%d Strength" % n)
+			"block": bits.append("%d Block" % n)
+			"heal": bits.append("heals %d" % n)
+			"weaken": bits.append("Weakens %s %d" % [who, n])
+			"expose": bits.append("Exposes %s %d" % [who, n])
+			"forget": bits.append("adds %d Forgotten" % n)
+	return ", ".join(bits)
+
+
+func _show_hit(amount: int) -> void:
+	_enemy_sprite.modulate = Color(1.0, 0.5, 0.5)
+	create_tween().tween_property(_enemy_sprite, "modulate", Color.WHITE, 0.3)
+	var pop := Kit.label("-%d" % amount, 41, Kit.GOLD)
+	pop.position = Vector2(randf_range(60, 100), 50)
+	_enemy_sprite.add_child(pop)
+	var tw := create_tween()
+	tw.tween_property(pop, "position:y", 0.0, 0.7)
+	tw.parallel().tween_property(pop, "modulate:a", 0.0, 0.7).set_delay(0.25)
+	tw.tween_callback(pop.queue_free)
 
 
 # ------------------------------------------------------------------ events
 
-func _on_card_played(index: int) -> void:
-	combat.play_card(index)
+func _on_card_picked(index: int) -> void:
+	if index == _selected:
+		_selected = -1
+		_refresh()
+	elif combat.hand[index].needs_ally() and combat.living_party().size() > 1:
+		_selected = index
+		_refresh()
+	else:
+		_selected = -1
+		combat.play_card(index)
 
 
-func _on_log(text: String) -> void:
-	_log_text.append_text(text + "\n")
+func _on_ally_clicked(u: Unit) -> void:
+	if _selected < 0 or not u.is_alive():
+		return
+	var index := _selected
+	_selected = -1
+	combat.play_card(index, u.id)
+
+
+func _on_end_turn() -> void:
+	_selected = -1
+	combat.end_turn()
 
 
 func _on_combat_ended(won: bool) -> void:
-	_result_label.text = "VICTORY" if won else "DEFEAT"
-	_result_panel.visible = true
-	_refresh()
+	await get_tree().create_timer(1.0).timeout
+	finished.emit(won)

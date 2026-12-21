@@ -5,7 +5,13 @@ This repo currently holds a **combat prototype**: one encounter with a first pas
 
 ![Combat screen](docs/combat-screen.png)
 
-## Run it
+## Play in the browser
+
+A web build is hosted at https://claude.ai/artifact/LopdG6NCjY5sP25bbKq92w (the owner can share it).
+To rebuild it, install the Godot 4.6 web export templates and run
+`GODOT=/path/to/godot tools/build_web.sh`. The output goes to `build/web/`.
+
+## Run it in Godot
 
 1. Install [Godot 4.6](https://godotengine.org/download) (standard build, not .NET).
 2. Open Godot, choose **Import**, and pick this folder's `project.godot`.

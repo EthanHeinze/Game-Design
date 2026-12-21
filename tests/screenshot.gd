@@ -10,7 +10,7 @@ func _initialize() -> void:
 	root.add_child(scene)
 	for i in 3:
 		await process_frame
-	scene.combat.play_card(0)
+	# Play one card so the log and Block display have something to show.
 	scene.combat.play_card(0)
 	for i in 10:
 		await process_frame

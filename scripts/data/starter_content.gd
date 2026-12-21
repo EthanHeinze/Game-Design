@@ -24,7 +24,7 @@ static func make_starter_deck() -> Array[CardDef]:
 		"Deal 5. Warden gains 3 Block."))
 	deck.append(CardDef.new("challenge", "Challenge", "warden", 1,
 		[{"type": "taunt"}, {"type": "block", "amount": 4, "target": "self"}],
-		"Taunt: single-target attacks hit Warden this round. Warden gains 4 Block."))
+		"Taunt. Warden gains 4 Block."))
 	# Striker
 	deck.append(_strike())
 	deck.append(_strike())
@@ -39,7 +39,7 @@ static func make_starter_deck() -> Array[CardDef]:
 	deck.append(_mend())
 	deck.append(CardDef.new("ward", "Ward", "mender", 1,
 		[{"type": "block", "amount": 7, "target": "threatened"}],
-		"The ally the enemy is targeting gains 7 Block (all allies get 3 vs. a sweep)."))
+		"Targeted ally gains 7 Block."))
 	deck.append(CardDef.new("insight", "Insight", "mender", 0,
 		[{"type": "draw", "amount": 2}],
 		"Draw 2."))
@@ -61,7 +61,7 @@ static func _strike() -> CardDef:
 static func _mend() -> CardDef:
 	return CardDef.new("mend", "Mend", "mender", 1,
 		[{"type": "heal", "amount": 6, "target": "lowest"}],
-		"Heal the most-hurt living ally 6.")
+		"Heal the most hurt ally 6.")
 
 
 static func make_enemy() -> Unit:

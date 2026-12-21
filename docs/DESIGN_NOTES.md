@@ -48,4 +48,5 @@ Treat this as "the numbers aren't broken", not as tuned.
 - Multiple enemies, enemy variety, status effects (weak, vulnerable, poison)
 - Reviving downed members
 - Rewards after a fight, recruiting, upgrades, map, run structure
-- Art direction pass (reference: pixel-art cards, psychedelic purple, CRT glow)
+- Unique art per card (cards currently show their owner's portrait)
+- Hit, block and death animations; sound

@@ -12,6 +12,8 @@ import os
 import random
 from PIL import Image
 
+from foes import FOES, ICONS, RECRUITS
+
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
 
 # ------------------------------------------------------------------ palette
@@ -42,6 +44,16 @@ P = {
     "t": (82, 74, 98),      # stone shadow
     "u": (56, 50, 70),      # stone deep shadow
     "M": (110, 170, 90),    # moss
+    "Y": (226, 190, 104),   # straw
+    "y": (164, 122, 60),    # straw shadow
+    "N": (236, 224, 196),   # paper
+    "n": (182, 160, 134),   # paper shadow
+    "I": (52, 62, 116),     # ink
+    "i": (32, 36, 76),      # ink shadow
+    "O": (122, 84, 78),     # russet fur
+    "o": (78, 50, 58),      # russet fur shadow
+    "F": (104, 66, 158),    # violet cloth
+    "f": (66, 40, 110),     # violet cloth shadow
 }
 
 WARDEN = """
@@ -255,11 +267,15 @@ def colossus(size=48, seed=7):
 
 
 # ------------------------------------------------------------------ cards
-CARD_W, CARD_H = 64, 88
+CARD_W, CARD_H = 76, 104
 MEMBER_COLORS = {
     "warden": (P["B"], P["b"]),
     "striker": (P["R"], P["r"]),
     "mender": (P["V"], P["v"]),
+    "hexer": ((150, 92, 214), P["f"]),
+    "runesmith": ((226, 150, 62), (150, 88, 36)),
+    "echo": (P["c"], (28, 84, 116)),
+    "curse": (P["t"], P["u"]),
 }
 CREAM = (243, 233, 210)
 CREAM_SHADOW = (214, 198, 168)
@@ -299,7 +315,7 @@ def card_frame(member):
             else:
                 px[x, y] = (CREAM_SHADOW if y >= CARD_H - 7 else CREAM) + (255,)
     # art window
-    ax0, ay0, ax1, ay1 = 7, 7, CARD_W - 8, 44
+    ax0, ay0, ax1, ay1 = 7, 7, CARD_W - 8, 42
     for y in range(ay0, ay1 + 1):
         for x in range(ax0, ax1 + 1):
             edge = x in (ax0, ax1) or y in (ay0, ay1)
@@ -369,6 +385,13 @@ def main():
     save(render(parse(STRIKER)), "sprites", "striker.png")
     save(render(parse(MENDER)), "sprites", "mender.png")
     save(colossus(), "sprites", "colossus.png")
+    for name, draw in FOES.items():
+        save(render(draw()), "sprites", f"{name}.png")
+    for name, draw in RECRUITS.items():
+        save(render(draw()), "sprites", f"{name}.png")
+    for name, grid in ICONS.items():
+        framed = ["." * 14] + ["." + r + "." for r in parse(grid)] + ["." * 14]
+        save(render(framed), "icons", f"{name}.png")
     for m in MEMBER_COLORS:
         save(card_frame(m), "ui", f"card_{m}.png")
     save(cost_gem(), "ui", "cost_gem.png")

@@ -3,10 +3,10 @@ shader_type canvas_item;
 // soft vignette and a gentle glow. Keep it subtle so text stays readable.
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
-uniform float scanline_strength = 0.12;
+uniform float scanline_strength = 0.07;
 uniform float fringe = 0.0007;
 uniform float vignette = 0.35;
-uniform float glow = 0.18;
+uniform float glow = 0.13;
 
 void fragment() {
 	vec2 uv = SCREEN_UV;

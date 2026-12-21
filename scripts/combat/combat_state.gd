@@ -15,7 +15,9 @@ const MAX_HAND := 10
 
 var party: Array[Unit] = []
 var enemy: Unit
+var foe: Dictionary = {}
 var enemy_pattern: Array = []
+var second_phase := false
 var intent_index: int = 0
 var intent_target_id: String = ""
 
@@ -26,27 +28,28 @@ var discard_pile: Array[CardDef] = []
 var energy: int = 0
 var turn: int = 0
 var phase: Phase = Phase.PLAYER_TURN
+## Owner of the last card played this turn; drives Relay.
+var last_owner_id: String = ""
+var attacked_this_turn := false
 var rng := RandomNumberGenerator.new()
 
 
-func setup(p_party: Array[Unit], deck: Array[CardDef], p_enemy: Unit, pattern: Array, seed_value: int = -1) -> void:
+## `p_foe` is an entry from FoeLibrary.
+func setup(p_party: Array[Unit], deck: Array[CardDef], p_foe: Dictionary, seed_value: int = -1) -> void:
 	party = p_party
-	enemy = p_enemy
-	enemy_pattern = pattern
+	foe = p_foe
+	enemy = Unit.new(foe["id"], foe["name"], foe["hp"])
+	enemy_pattern = foe["pattern"]
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
 		rng.randomize()
 	draw_pile = deck.duplicate()
 	_shuffle(draw_pile)
-	hand.clear()
-	discard_pile.clear()
-	intent_index = 0
-	turn = 0
 
 
 func start() -> void:
-	_log("A %s blocks the path." % enemy.display_name)
+	_log(foe["intro"])
 	_reveal_intent()
 	_start_player_turn()
 
@@ -68,14 +71,36 @@ func living_party() -> Array[Unit]:
 	return out
 
 
+func most_hurt() -> Unit:
+	var target: Unit = null
+	for u in living_party():
+		if target == null or (u.max_hp - u.hp) > (target.max_hp - target.hp):
+			target = u
+	return target
+
+
 func current_intent() -> Dictionary:
 	return enemy_pattern[intent_index]
 
 
-## Who a single-target attack would hit right now (taunt overrides the roll).
+## The attack inside the current intent, or {} if it has none.
+func intent_attack() -> Dictionary:
+	for act in current_intent()["acts"]:
+		if act["type"] == "attack":
+			return act
+	return {}
+
+
+func _intent_is_aimed() -> bool:
+	for act in current_intent()["acts"]:
+		if act.get("target") == "single":
+			return true
+	return false
+
+
+## Who a single-target move would hit right now (taunt overrides the roll).
 func threatened_member() -> Unit:
-	var intent := current_intent()
-	if intent.get("type") != "attack" or intent.get("target") != "single":
+	if not _intent_is_aimed():
 		return null
 	for u in party:
 		if u.is_alive() and u.taunting:
@@ -86,11 +111,16 @@ func threatened_member() -> Unit:
 	return null
 
 
-func intent_damage() -> int:
-	var intent := current_intent()
-	if intent.get("type") != "attack":
+## Total damage the current intent would do to `target`, before Block.
+func intent_damage(target: Unit) -> int:
+	var act := intent_attack()
+	if act.is_empty():
 		return 0
-	return int(intent.get("amount", 0)) + enemy.strength
+	return enemy.attack_value(act["amount"], target) * int(act.get("times", 1))
+
+
+func relay_ready(card: CardDef) -> bool:
+	return last_owner_id != "" and last_owner_id != card.owner_id
 
 
 ## Returns "" if playable, otherwise the reason.
@@ -100,9 +130,15 @@ func why_unplayable(hand_index: int) -> String:
 	if hand_index < 0 or hand_index >= hand.size():
 		return "No such card"
 	var card := hand[hand_index]
-	var owner := get_member(card.owner_id)
-	if owner == null or not owner.is_alive():
-		return "%s is down" % (owner.display_name if owner else card.owner_id)
+	if card.owner_id == "curse":
+		return "This card can't be played"
+	if card.owner_id != "echo":
+		var owner := get_member(card.owner_id)
+		if owner == null or not owner.is_alive():
+			return "%s is down" % (owner.display_name if owner else card.owner_id)
+	for e in card.effects:
+		if e["type"] == "revive" and living_party().size() == party.size():
+			return "Nobody is down"
 	if card.cost > energy:
 		return "Not enough energy"
 	return ""
@@ -114,18 +150,30 @@ func can_play(hand_index: int) -> bool:
 
 # ---------------------------------------------------------------- actions
 
-func play_card(hand_index: int) -> bool:
+## `target_id` is the chosen ally for cards that need one. Left empty, the card
+## goes to whoever is threatened, or failing that whoever is most hurt.
+func play_card(hand_index: int, target_id: String = "") -> bool:
 	if not can_play(hand_index):
 		return false
 	var card: CardDef = hand[hand_index]
+	var ally := get_member(target_id)
+	if ally == null or not ally.is_alive():
+		ally = threatened_member()
+	if ally == null:
+		ally = most_hurt()
+	var relay := relay_ready(card)
 	hand.remove_at(hand_index)
 	energy -= card.cost
-	_log("%s plays %s." % [get_member(card.owner_id).display_name, card.name])
+	_log("%s: %s." % [_source_name(card), card.name])
 	for effect in card.effects:
-		_apply_effect(card, effect)
+		if effect.get("relay", false) and not relay:
+			continue
+		_apply_effect(card, effect, ally)
 		if _check_end():
 			break
-	discard_pile.append(card)
+	last_owner_id = card.owner_id
+	if not card.fades:
+		discard_pile.append(card)
 	changed.emit()
 	return true
 
@@ -136,13 +184,29 @@ func end_turn() -> void:
 	discard_pile.append_array(hand)
 	hand.clear()
 	phase = Phase.ENEMY_TURN
+	enemy.block = 0
+	if enemy.burn > 0:
+		_log("  Burn deals %d." % enemy.lose_hp(enemy.burn))
+		enemy.burn -= 1
+	if _check_end():
+		changed.emit()
+		return
+	# Ailments already in play tick down once the enemy has acted; ones it
+	# applies during this action keep their full length.
+	var ticking := []
+	for u in party + [enemy]:
+		ticking.append([u, u.exposed > 0, u.weakened > 0])
 	_enemy_act()
+	for entry in ticking:
+		entry[0].exposed -= int(entry[1])
+		entry[0].weakened -= int(entry[2])
 	for u in party:
 		u.taunting = false
 	if _check_end():
 		changed.emit()
 		return
 	intent_index = (intent_index + 1) % enemy_pattern.size()
+	_maybe_change_phase()
 	_reveal_intent()
 	_start_player_turn()
 
@@ -153,17 +217,50 @@ func _start_player_turn() -> void:
 	turn += 1
 	phase = Phase.PLAYER_TURN
 	energy = MAX_ENERGY
-	# DESIGN GUESS: block fully expires at the start of your turn (no carry-over).
+	last_owner_id = ""
+	attacked_this_turn = false
 	for u in party:
 		u.block = 0
 	_draw(HAND_SIZE)
+	_start_of_turn_traits()
 	changed.emit()
 
 
+## Traits are the permanent upgrades party members earn. See PartyLibrary.
+func _start_of_turn_traits() -> void:
+	for u in living_party():
+		if turn == 1:
+			if "bulwark" in u.traits:
+				u.gain_block(10)
+			if "keen_edge" in u.traits:
+				u.strength += 1
+			if "clear_mind" in u.traits:
+				_draw(2)
+			if "slow_match" in u.traits:
+				enemy.burn += 4
+			if "cruel_eye" in u.traits:
+				enemy.exposed += 2
+			if "spare_battery" in u.traits:
+				energy += 1
+			if "tempered_plate" in u.traits:
+				for ally in living_party():
+					ally.gain_block(4)
+		if "morning_rite" in u.traits:
+			most_hurt().heal(2)
+
+
+func _maybe_change_phase() -> void:
+	if second_phase or not foe.has("pattern_2") or enemy.hp * 2 > enemy.max_hp:
+		return
+	second_phase = true
+	enemy_pattern = foe["pattern_2"]
+	intent_index = 0
+	_log(foe["phase_2_line"])
+
+
 func _reveal_intent() -> void:
-	var intent := current_intent()
 	intent_target_id = ""
-	if intent.get("type") == "attack" and intent.get("target") == "single":
+	if _intent_is_aimed():
 		var alive := living_party()
 		if not alive.is_empty():
 			intent_target_id = alive[rng.randi_range(0, alive.size() - 1)].id
@@ -171,73 +268,123 @@ func _reveal_intent() -> void:
 
 func _enemy_act() -> void:
 	var intent := current_intent()
-	match intent.get("type"):
-		"attack":
-			var dmg := intent_damage()
-			if intent.get("target") == "all":
-				_log("%s uses %s on the whole party." % [enemy.display_name, intent["name"]])
-				for u in living_party():
-					_hit(u, dmg)
-			else:
-				var target := threatened_member()
-				if target == null:
-					var alive := living_party()
-					if alive.is_empty():
-						return
-					target = alive[rng.randi_range(0, alive.size() - 1)]
-				_log("%s uses %s on %s." % [enemy.display_name, intent["name"], target.display_name])
-				_hit(target, dmg)
-		"buff":
-			enemy.strength += int(intent.get("amount", 0))
-			_log("%s uses %s. Its attacks now deal +%d." % [enemy.display_name, intent["name"], enemy.strength])
+	var aimed := threatened_member()
+	_log("%s uses %s." % [enemy.display_name, intent["name"]])
+	for act in intent["acts"]:
+		var amount := int(act.get("amount", 0))
+		var targets: Array[Unit] = living_party()
+		if act.get("target") == "single":
+			targets.clear()
+			if aimed != null and aimed.is_alive():
+				targets.append(aimed)
+		match act["type"]:
+			"attack":
+				for i in int(act.get("times", 1)):
+					for u in targets:
+						if u.is_alive() and enemy.is_alive():
+							_hit(u, enemy.attack_value(amount, u))
+			"strength":
+				enemy.strength += amount
+				_log("  Its hits now deal +%d." % enemy.strength)
+			"block":
+				enemy.gain_block(amount)
+				_log("  It gains %d Block." % amount)
+			"heal":
+				_log("  It heals %d." % enemy.heal(amount))
+			"weaken":
+				for u in targets:
+					u.weakened += amount
+			"expose":
+				for u in targets:
+					u.exposed += amount
+			"forget":
+				for i in amount:
+					draw_pile.insert(rng.randi_range(0, draw_pile.size()), CardLibrary.make("forgotten"))
+				_log("  %d Forgotten slipped into your deck." % amount)
 
 
 func _hit(u: Unit, dmg: int) -> void:
 	var lost := u.take_damage(dmg)
 	_log("  %s takes %d (%d blocked)." % [u.display_name, lost, dmg - lost])
+	if "spiked_shield" in u.traits:
+		enemy.take_damage(4)
 	if not u.is_alive():
+		u.taunting = false
 		_log("  %s is down! Their cards can't be played." % u.display_name)
 
 
-func _apply_effect(card: CardDef, effect: Dictionary) -> void:
-	var owner := get_member(card.owner_id)
+func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
+	var owner := get_member(card.owner_id) # null for echoes
 	var amount := int(effect.get("amount", 0))
-	match effect.get("type"):
+	var targets: Array[Unit] = []
+	match effect.get("target", "self"):
+		"all": targets = living_party()
+		"ally": targets.append(ally)
+		"lowest": targets.append(most_hurt())
+		_:
+			if owner != null:
+				targets.append(owner)
+	match effect["type"]:
 		"damage":
-			var dmg := amount + owner.strength
-			var lost := enemy.take_damage(dmg)
-			_log("  %s takes %d." % [enemy.display_name, lost])
+			for i in int(effect.get("times", 1)):
+				_strike(owner, amount)
+		"damage_from_block":
+			_strike(owner, owner.block)
+		"damage_from_burn":
+			_strike(owner, enemy.burn + amount)
 		"block":
-			match effect.get("target", "self"):
-				"self":
-					owner.gain_block(amount)
-				"all":
-					for u in living_party():
-						u.gain_block(amount)
-				"threatened":
-					var t := threatened_member()
-					if t != null:
-						t.gain_block(amount)
-					else:
-						# No single target telegraphed: spread a smaller amount.
-						for u in living_party():
-							u.gain_block(int(ceil(amount / 2.0)))
+			for u in targets:
+				u.gain_block(amount)
 		"heal":
-			var target: Unit = null
-			for u in living_party():
-				if target == null or (u.max_hp - u.hp) > (target.max_hp - target.hp):
-					target = u
-			if target != null:
-				var gained := target.heal(amount)
-				_log("  %s heals %d." % [target.display_name, gained])
-		"draw":
-			_draw(amount)
+			if owner != null and "green_thumb" in owner.traits:
+				amount += 2
+			for u in targets:
+				_log("  %s heals %d." % [u.display_name, u.heal(amount)])
+		"strength":
+			for u in targets:
+				u.strength += amount
+		"cleanse":
+			for u in targets:
+				u.exposed = 0
+				u.weakened = 0
+		"revive":
+			for u in party:
+				if not u.is_alive():
+					u.hp = mini(amount, u.max_hp)
+					_log("  %s is back on their feet." % u.display_name)
+					break
+		"lose_hp":
+			# Paid in blood, but it can't down the person paying.
+			owner.lose_hp(mini(amount, owner.hp - 1))
+		"draw": _draw(amount)
+		"energy": energy += amount
+		"expose": enemy.exposed += amount
+		"weaken": enemy.weakened += amount
+		"burn": enemy.burn += amount
 		"taunt":
 			for u in party:
-				u.taunting = false
-			owner.taunting = true
+				u.taunting = u == owner
 		_:
-			push_warning("Unknown effect type: %s" % effect.get("type"))
+			push_error("Unknown effect type: %s" % effect["type"])
+
+
+func _strike(owner: Unit, amount: int) -> void:
+	if not enemy.is_alive():
+		return
+	var dmg := amount
+	if owner != null:
+		if "opening_cut" in owner.traits and not attacked_this_turn:
+			dmg += 4
+		dmg = owner.attack_value(dmg, enemy)
+	elif enemy.exposed > 0:
+		dmg = int(floor(dmg * 1.5))
+	attacked_this_turn = true
+	_log("  %s takes %d." % [enemy.display_name, enemy.take_damage(dmg)])
+
+
+func _source_name(card: CardDef) -> String:
+	var owner := get_member(card.owner_id)
+	return owner.display_name if owner != null else "Echo"
 
 
 func _draw(count: int) -> void:
@@ -250,7 +397,6 @@ func _draw(count: int) -> void:
 			draw_pile = discard_pile.duplicate()
 			discard_pile.clear()
 			_shuffle(draw_pile)
-			_log("Discard pile reshuffled into draw pile.")
 		hand.append(draw_pile.pop_back())
 
 
@@ -265,15 +411,15 @@ func _shuffle(arr: Array) -> void:
 func _check_end() -> bool:
 	if phase == Phase.WON or phase == Phase.LOST:
 		return true
-	if not enemy.is_alive():
-		phase = Phase.WON
-		_log("Victory! The %s falls." % enemy.display_name)
-		combat_ended.emit(true)
-		return true
 	if living_party().is_empty():
 		phase = Phase.LOST
-		_log("Defeat. The whole party is down.")
+		_log("The whole party is down.")
 		combat_ended.emit(false)
+		return true
+	if not enemy.is_alive():
+		phase = Phase.WON
+		_log("%s falls still." % enemy.display_name)
+		combat_ended.emit(true)
 		return true
 	return false
 

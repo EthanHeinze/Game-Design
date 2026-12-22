@@ -51,6 +51,14 @@ How they're drawn:
   to shrink the head, and the point the head shrinks towards. Portraits follow it.
 - Tree leaves are separate shapes in four greens (`tree()` in `scenes.py`), and the brush pass skips them.
 
+**Characters cut from a painted picture.** Kestrel is one full painting (`tools/paint/pictures/striker.webp`,
+made by Ethan in Gemini) cut into the same joints as everyone else. `cutout.py` does the cutting, and
+`pictures_striker.py` is the pattern to copy for the next one:
+
+1. Scribble on each part (`SEEDS`). The cut finds the ink lines between the scribbles by itself.
+2. Say where each joint is, and outline what each part hides (`under`), so it can be filled in.
+3. Outline the eyes and mouth. They are lifted off so the face can blink, shout and wince.
+
 ## How they move
 
 There are no animation frames. Each character is one sheet of parts (`assets/rigs/<id>.png`) and a list of

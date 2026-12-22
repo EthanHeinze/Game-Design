@@ -5,7 +5,7 @@
     python3 tools/paint/build.py rigs scenes  only those sets
     python3 tools/paint/build.py warden queen only those characters
 
-Needs: pip install skia-python numpy scipy pillow
+Needs: pip install skia-python numpy scipy pillow scikit-image
 """
 import os
 import sys

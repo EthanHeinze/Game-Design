@@ -133,10 +133,10 @@ const MANNER := {
 	"runesmith": [0.75, 1.5, 0.0, 0.6], "bard": [2.1, 0.7, 2.0, 1.3], "duelist": [0.9, 0.6, 0.0, 0.4], "keeper": [1.0, 1.0, 0.0, 0.8], "sexton": [0.8, 0.9, 0.0, 0.5],
 	"scarecrow": [0.7, 1.4, 0.0, 1.6], "hound": [2.3, 1.0, 0.0, 0.5], "bellringer": [0.8, 1.0, 0.0, 0.7], "colossus": [0.5, 1.0, 0.0, 0.7],
 	"ink_wraith": [0.9, 1.2, 0.0, 1.8], "paper_moth": [1.2, 0.6, 0.0, 0.5], "chained_tome": [1.5, 0.7, 0.0, 0.5], "archivist": [1.0, 0.8, 0.0, 2.2],
-	"court_knight": [0.8, 1.0, 0.0, 0.5], "mirror_jester": [2.2, 1.1, 2.0, 2.4], "executioner": [0.7, 1.7, 0.0, 0.5], "queen": [0.7, 0.8, 0.0, 0.6], "odile": [0.8, 0.9, 0.0, 1.4],
+	"court_knight": [0.8, 1.0, 0.0, 0.5], "mirror_jester": [2.2, 1.1, 2.0, 2.4], "executioner": [0.7, 1.7, 0.0, 0.5], "princess": [1.2, 0.8, 0.0, 1.2], "queen": [0.7, 0.8, 0.0, 0.6], "odile": [0.8, 0.9, 0.0, 1.4],
 }
 ## Who never touches the ground, and how high they ride up and down.
-const FLOATS := {"ink_wraith": 6.0, "paper_moth": 11.0, "chained_tome": 7.0, "odile": 7.0}
+const FLOATS := {"ink_wraith": 6.0, "paper_moth": 11.0, "chained_tome": 7.0, "odile": 7.0, "princess": 5.0}
 
 
 static func of(id: String, pose: String) -> Dictionary:
@@ -152,11 +152,12 @@ static func living(id: String, t: float, calm: float, run: float, stride: float,
 	var late: float = sin(b - 0.7) * m[1] * calm
 	var hand: float = sin(b * 0.5 + 1.0) * m[3] * calm
 	var o := {}
-	var bob: float = -absf(sin(b)) * m[2] * calm - absf(sin(stride)) * 9.0 * run
+	var bob: float = -absf(sin(stride)) * 9.0 * run
 	if FLOATS.has(id):
 		bob = sin(b * 0.6) * FLOATS[id]
 	o["root"] = [run * 0.10, 0.0, bob]
-	o["torso"] = [0.012 * breath + run * 0.14, 0.030 * breath, 0.0, 0.0]
+	# Those who can't keep still bounce from the knees up. Their feet stay where they are.
+	o["torso"] = [0.012 * breath + run * 0.14 + 0.012 * sin(b * 0.5) * m[2] * calm, 0.030 * breath, 0.0, 1.1 * sin(b) * m[2] * calm]
 	o["head"] = [-0.022 * late + look * calm - run * 0.12, 0.0, 0.0, -0.7 * late]
 	o["arm_b"] = [-0.030 * late + 0.035 * hand + run * sin(stride + PI) * 0.4, 0.045 * late]
 	o["arm_f"] = [0.035 * late + 0.025 * hand + run * sin(stride) * 0.7, -0.055 * late]
@@ -176,7 +177,7 @@ static func living(id: String, t: float, calm: float, run: float, stride: float,
 			o["pet_head"] = [0.07 * sin(t * 1.1) * calm + maxf(0.0, sin(t * 0.7)) * 0.03 * sin(t * 19.0), 0.0]
 			o["pet_tail"] = [0.10 * sin(t * 7.0), 0.12 * sin(t * 7.0 - 0.8)]
 		"scarecrow":
-			o["crow"] = [0.05 * sin(t * 1.7), 0.0, 0.0, -maxf(0.0, sin(t * 0.9) - 0.9) * 60.0 * absf(sin(t * 12.0))]
+			_crow(o, t, 1.0 - clampf((calm - 0.35) / 0.55, 0.0, 1.0))
 			o["arm_b"][1] += 0.10 * sin(t * 1.4)
 			o["arm_f"][1] -= 0.10 * sin(t * 1.4 + 0.8)
 		"hound":
@@ -217,3 +218,70 @@ static func living(id: String, t: float, calm: float, run: float, stride: float,
 			for i in 5:
 				o["drop_%d" % i] = [0.0, 0.0, 6.0 * sin(t * 0.8 + i * 1.7), 11.0 * sin(t * 1.2 + i * 2.4)]
 	return o
+
+
+const CROW_DAY := 9.0 # seconds between one flight and the next
+
+## The scarecrow's crow. Mostly it sits and looks about, a quarter turn at a time. Now and then it takes
+## two quick hops along the arm, and once a while it goes for a turn round the field. A `fright` of 1
+## puts it straight up in the air until things are quiet again.
+static func _crow(o: Dictionary, t: float, fright: float) -> void:
+	var day := fmod(t, CROW_DAY)
+	# Birds don't turn their heads slowly: they are looking one way, and then another.
+	var glance := floorf(t * 1.3)
+	var turn := 0.10 * sin(glance * 2.4) * smoothstep(0.0, 0.10, t * 1.3 - glance) + 0.10 * sin((glance - 1.0) * 2.4) * (1.0 - smoothstep(0.0, 0.10, t * 1.3 - glance))
+	var at := Vector2.ZERO
+	var wings := 0.0
+	# Out along the arm, and back.
+	for hop in [[1.4, 0.0, 7.0], [1.72, 7.0, 13.0], [3.3, 13.0, 5.0], [3.58, 5.0, 0.0]]:
+		var since: float = day - hop[0]
+		if since >= -0.10 and since < 0.0:
+			at.y += 2.2 * sin((since + 0.10) / 0.10 * PI / 2.0) # gathers itself
+		elif since >= 0.0 and since < 0.17:
+			var k := since / 0.17
+			at.y -= 4.0 * k * (1.0 - k) * 8.0
+			turn += 0.16 * (1.0 - 2.0 * k)
+		elif since >= 0.17 and since < 0.29:
+			at.y += 1.8 * sin((since - 0.17) / 0.12 * PI) # and gives as it lands
+		if since >= 0.0:
+			at.x = lerpf(hop[1], hop[2], minf(since / 0.17, 1.0))
+	# Up, round and down again.
+	const OFF := 5.4
+	const TRIP := 2.3
+	if day > OFF - 0.16 and day <= OFF:
+		at.y += 3.0 * sin((day - OFF + 0.16) / 0.16 * PI / 2.0)
+		turn -= 0.10
+	elif day > OFF and day < OFF + TRIP:
+		var k := (day - OFF) / TRIP
+		var way := smoothstep(0.0, 1.0, k)
+		at += Vector2(46.0 * sin(way * TAU), -52.0 * pow(sin(k * PI), 0.7) - 8.0 * sin(way * TAU * 2.0) * sin(k * PI))
+		turn += -0.30 * cos(way * TAU) * sin(k * PI) - 0.25 * (1.0 - smoothstep(0.0, 0.2, k))
+		wings = 1.0
+	elif day >= OFF + TRIP and day < OFF + TRIP + 0.2:
+		at.y += 2.6 * sin((day - OFF - TRIP) / 0.2 * PI)
+	if fright > 0.04:
+		at = at.lerp(Vector2(14.0 * sin(t * 3.1), -58.0 - 7.0 * sin(t * 5.3)), smoothstep(0.0, 1.0, fright))
+		wings = 1.0
+	if wings > 0.0:
+		var flap := t * 27.0
+		at.y -= 2.4 * cos(flap - 0.5) # each beat lifts it
+		o["crow_wing_b"] = [0.35 + 0.95 * sin(flap), 0.75 * sin(flap - 1.1)]
+		o["crow_wing_f"] = [0.05 + 0.90 * sin(flap), 0.75 * sin(flap - 1.1)]
+		o["flying"] = true
+	o["crow"] = [turn, 0.0, at.x, at.y]
+
+
+## Lays a jump over whatever else `o` holds. `crouch` and `air` are 0 to 1, and `rising` is 1 on the way up
+## and -1 on the way down: knees fold on take-off, legs reach for the ground before it arrives.
+static func jumping(id: String, o: Dictionary, crouch: float, air: float, rising: float) -> void:
+	var root: Array = o["root"]
+	root[0] += 0.10 * crouch + air * 0.13 * rising
+	root[2] += 7.0 * crouch
+	o["torso"][0] += 0.20 * crouch - 0.05 * air * rising
+	o["torso"][1] += 0.24 * crouch
+	o["arm_f"][0] += 0.55 * crouch - 0.45 * air * rising
+	if id != "hound":
+		var back: Array = o.get("leg_b", [0.0, 0.0])
+		var front: Array = o.get("leg_f", [0.0, 0.0])
+		o["leg_b"] = [back[0] - 0.42 * crouch - air * (0.62 + 0.18 * rising), back[1] + 0.85 * crouch + air * (0.85 + 0.35 * rising)]
+		o["leg_f"] = [front[0] + 0.10 * crouch + air * (0.30 * rising - 0.12), front[1] + 0.80 * crouch + air * (0.70 + 0.30 * rising)]

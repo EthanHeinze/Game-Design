@@ -40,7 +40,13 @@ var singers := {}
 var played := {}
 var used_this_turn := {}
 var used_this_fight := {}
+## What the princess does when she is asked, and whether she has been. See Princess.
+var light: Array = []
+var light_stage := 0
+var light_used := false
 var rng := RandomNumberGenerator.new()
+## Which of the card's effects is happening now, or -1. Only the previews look at it.
+var _doing := -1
 
 
 ## `p_foe` is an entry from FoeLibrary.
@@ -122,10 +128,13 @@ func threatened_member() -> Unit:
 
 ## Total damage the current intent would do to `target`, before Block.
 func intent_damage(target: Unit) -> int:
-	var act := intent_attack()
-	if act.is_empty():
-		return 0
-	return enemy.attack_value(act["amount"], target) * int(act.get("times", 1))
+	var then := target.copy() # some moves leave them Exposed first, and then hit
+	for act in current_intent()["acts"]:
+		if act["type"] == "expose":
+			then.exposed += int(act["amount"])
+		elif act["type"] == "attack":
+			return enemy.attack_value(act["amount"], then) * int(act.get("times", 1))
+	return 0
 
 
 func relay_ready(card: CardDef) -> bool:
@@ -178,12 +187,14 @@ func play_card(hand_index: int, target_id: String = "") -> bool:
 	var owner := get_member(card.owner_id) # null for echoes and lessons
 	if owner != null:
 		singers[owner.id] = true
-	for effect in card.effects:
-		if effect.get("relay", false) and not relay:
+	for i in card.effects.size():
+		if card.effects[i].get("relay", false) and not relay:
 			continue
-		_apply_effect(owner, effect, ally)
+		_doing = i
+		_apply_effect(owner, card.effects[i], ally)
 		if _check_end():
 			break
+	_doing = -1
 	last_owner_id = card.owner_id
 	if not card.fades:
 		discard_pile.append(card)
@@ -191,6 +202,99 @@ func play_card(hand_index: int, target_id: String = "") -> bool:
 		_card_items(owner, relay and card.has_relay())
 	changed.emit()
 	return true
+
+
+func can_call_light() -> bool:
+	return phase == Phase.PLAYER_TURN and not light_used and not light.is_empty()
+
+
+## Asks the princess for help, once a fight.
+func call_light() -> bool:
+	if not can_call_light():
+		return false
+	light_used = true
+	_log("The little light shines.")
+	_tell("light")
+	for effect in light:
+		_apply_effect(null, effect, null)
+	changed.emit()
+	return true
+
+
+# ---------------------------------------------------------------- previews
+# These play it out on a copy, so everything that would count is counted: Strength, Exposed, Weakened,
+# traits, items and all.
+
+## What playing this card now would do to the enemy:
+##   total  the damage, before the enemy's Block
+##   kills  whether that finishes the fight
+##   hits   for each of the card's effects, the damage of every blow, counting any Relay as if it were ready
+func preview_card(hand_index: int) -> Dictionary:
+	var real := _imagine_card(hand_index, false)
+	var total := 0
+	for blow in real:
+		total += blow[1]
+	var hits := []
+	hits.resize(hand[hand_index].effects.size())
+	var card := hand[hand_index]
+	var shown := _imagine_card(hand_index, true) if card.has_relay() and not relay_ready(card) else real
+	for blow in shown:
+		if blow[0] >= 0:
+			if hits[blow[0]] == null:
+				hits[blow[0]] = []
+			hits[blow[0]].append(blow[1])
+	return {"total": total, "kills": total > 0 and total >= enemy.hp + enemy.block, "hits": hits}
+
+
+## Every blow of a card, as [which effect it came from, damage].
+func _imagine_card(hand_index: int, relayed: bool) -> Array:
+	var c := _copy()
+	c.energy = 99
+	c.enemy.hp = 99999 # so that nothing is lost by hitting too hard
+	if relayed:
+		c.last_owner_id = "somebody else"
+	var blows := []
+	var watch := func(e):
+		if e["type"] in ["strike", "bite"]:
+			blows.append([c._doing, e["lost"] + e["blocked"]])
+	c.happened.connect(watch)
+	c.play_card(hand_index)
+	c.happened.disconnect(watch) # it holds on to the copy, which would never be freed
+	return blows
+
+
+## What ending the turn now would do, as things stand:
+##   party  by id, "hit" (all the damage aimed at them), "blocked" and "lost"
+##   enemy  HP the enemy loses to Burn, bites and Counters
+func preview_turn() -> Dictionary:
+	var c := _copy()
+	var out := {"party": {}, "enemy": 0}
+	for u in party:
+		out["party"][u.id] = {"hit": 0, "blocked": 0, "lost": 0}
+	c.happened.connect(func(e):
+		if e["type"] == "hit":
+			var p: Dictionary = out["party"][e["target"]]
+			p["hit"] += e["damage"]
+			p["blocked"] += e["blocked"]
+			p["lost"] += e["lost"]
+		elif e["type"] in ["bite", "burned", "thorns", "strike"]:
+			out["enemy"] += e["lost"])
+	c.end_turn()
+	return out
+
+
+func _copy() -> CombatState:
+	var c := CombatState.new()
+	for u in party:
+		c.party.append(u.copy())
+	c.enemy = enemy.copy()
+	for key in ["foe", "enemy_pattern", "second_phase", "intent_index", "intent_target_id", "energy", "turn", "phase",
+			"last_owner_id", "attacked_this_turn", "light", "light_stage", "light_used"]:
+		c.set(key, get(key))
+	for key in ["draw_pile", "hand", "discard_pile", "singers", "played", "used_this_turn", "used_this_fight"]:
+		c.set(key, get(key).duplicate())
+	c.rng.state = rng.state
+	return c
 
 
 func _card_items(owner: Unit, relayed: bool) -> void:
@@ -379,13 +483,13 @@ func _enemy_act() -> void:
 func _hit(u: Unit, dmg: int) -> void:
 	var blocked := mini(u.block, dmg)
 	var lost := u.take_damage(dmg)
-	_log("  %s takes %d (%d blocked)." % [u.display_name, lost, blocked])
-	_tell("hit", {"target": u.id, "lost": lost, "blocked": blocked})
+	_log("  %s takes %d%s." % [u.display_name, lost, " (%d blocked)" % blocked if blocked > 0 else ""])
+	_tell("hit", {"target": u.id, "damage": dmg, "lost": lost, "blocked": blocked})
 	if "spiked_shield" in u.traits:
 		_tell("thorns", {"lost": enemy.take_damage(4)})
 	if u.riposte > 0:
 		var back := enemy.take_damage(u.riposte)
-		_log("  %s's riposte deals %d." % [u.display_name, back])
+		_log("  %s strikes back for %d." % [u.display_name, back])
 		_tell("thorns", {"lost": back})
 	if u.is_alive():
 		if "good_girl" in u.traits:
@@ -399,7 +503,7 @@ func _hit(u: Unit, dmg: int) -> void:
 		_log("  %s is down! Their cards can't be played." % u.display_name)
 
 
-## `owner` is whose card or item it is, or null for echoes and lessons.
+## `owner` is whose card or item it is, or null for echoes, lessons and the princess.
 func _apply_effect(owner: Unit, effect: Dictionary, ally: Unit) -> void:
 	var amount := int(effect.get("amount", 0))
 	var targets: Array[Unit] = []
@@ -430,7 +534,7 @@ func _apply_effect(owner: Unit, effect: Dictionary, ally: Unit) -> void:
 		"companion": owner.companion += amount
 		"riposte": owner.riposte += amount
 		"unearth":
-			amount = _unearth(amount + int("night_shift" in owner.traits))
+			amount = _unearth(amount + int(owner != null and "night_shift" in owner.traits))
 		"block":
 			for u in targets:
 				u.gain_block(amount)

@@ -3,7 +3,12 @@
 Whoever faces right has their leading arm and leg (`_b`) on the right of the picture. Foes face left, so
 theirs are on the left. Poses mean the same thing for both.
 """
-from cutout import Cutout
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from cutout import PICTURES, Cutout
 from pictures_striker import striker
 
 GLOW = dict(violet=(196, 140, 255), fire=(255, 178, 84), teal=(116, 232, 218), lamp=(255, 224, 150), smoke=(150, 150, 160))
@@ -35,7 +40,7 @@ def warden():
 
 
 def mender():
-    """Odile: bent and clever, and nobody's fool."""
+    """Hazel: bent and clever, and nobody's fool."""
     f = Cutout("mender", foot=(740, 1860), per_unit=12, holes=[(532, 938)], soft=[(circle(1230, 370, 150), GLOW["teal"], [(1192, 330), (1245, 268), (1287, 330), (1292, 400), (1250, 490), (1200, 480), (1180, 400)])])
     f.add("prop_b", "arm_b", (1110, 890), None, ("line", [(1060, 1800), (1085, 1560), (1130, 1200), (1160, 900), (1185, 700), (1200, 540)], 46), [(1155, 400), (1190, 320), (1245, 270), (1285, 330), (1290, 400), (1250, 490), (1250, 550), (1275, 640), (1245, 690), (1230, 560), (1175, 560), (1175, 470)], circle(1230, 370, 148), [(1095, 850), (1140, 800), (1220, 815), (1220, 870), (1205, 925), (1110, 930)])
     f.add("arm_b", "torso", (930, 800), (1095, 900), [(890, 760), (985, 800), (1050, 835), (1100, 870), (1120, 935), (1085, 990), (1040, 1008), (960, 995), (890, 960), (890, 850)])
@@ -51,7 +56,7 @@ def mender():
 
 
 def hexer():
-    """Vesper: a scowl, a crooked hat and a diary that never quite stops burning."""
+    """Ember: a scowl, a crooked hat and a diary that never quite stops burning."""
     f = Cutout("hexer", foot=(740, 1880), per_unit=10.1, holes=[(464, 785), (461, 677), (514, 555), (889, 579), (504, 764)], soft=[([(215, 500), (400, 490), (425, 700), (425, 815), (385, 845), (330, 815), (290, 812), (220, 800)], GLOW["fire"]), ([(1130, 830), (1180, 760), (1290, 840), (1270, 1020), (1215, 985), (1160, 965)], GLOW["smoke"])])
     f.add("hair_back", "head", (660, 440), (500, 700), [(640, 400), (700, 420), (720, 560), (690, 640), (650, 780), (655, 880), (620, 895), (600, 830), (520, 790), (480, 740), (430, 735), (500, 650), (440, 690), (435, 640), (470, 560), (520, 500), (600, 470)], sway=0.45, fill=(38, 38, 44), thin=True)
     f.add("prop_b", "arm_b", (1050, 980), None, [(1020, 990), (1060, 950), (1140, 990), (1135, 1050), (1100, 1040), (1050, 1030)], [(1025, 1060), (1180, 970), (1250, 1090), (1240, 1105), (1090, 1185), (1060, 1160), (1000, 1118)], [(1130, 830), (1180, 760), (1290, 840), (1270, 1020), (1160, 990)])
@@ -71,7 +76,7 @@ def hexer():
 
 
 def runesmith():
-    """Toma: big, bald and kind, with a child's drawing in his apron pocket."""
+    """Barnaby: big, bald and kind, with a child's drawing in his apron pocket."""
     f = Cutout("runesmith", foot=(770, 1900), per_unit=10.6, holes=[(516, 912), (993, 1032), (489, 1196)])
     f.add("prop_b", "arm_b", (1060, 1020), None, ("line", [(985, 1055), (1210, 1170)], 46), [(1245, 1045), (1300, 1030), (1410, 1075), (1400, 1160), (1360, 1310), (1300, 1370), (1180, 1330), (1170, 1290), (1200, 1200), (1230, 1090)], [(1010, 1040), (1100, 1010), (1140, 1090), (1115, 1165), (1060, 1160), (1005, 1120)])
     f.add("arm_b", "torso", (940, 580), (1050, 1010), [(890, 500), (960, 540), (1000, 650), (1030, 720), (1040, 770), (1065, 850), (1090, 890), (1110, 1000), (1090, 1035), (1030, 1045), (1000, 990), (960, 920), (950, 800), (940, 650)])
@@ -85,7 +90,7 @@ def runesmith():
 
 
 def bard():
-    """Linnet: small and loud, with too many ribbons."""
+    """Melody: small and loud, with too many ribbons."""
     f = Cutout("bard", foot=(750, 1890), per_unit=11, holes=[(1102, 1193), (966, 895), (491, 1295)])
     f.add("ribbons", "torso", (545, 1055), (415, 1190), [(560, 1030), (560, 1080), (430, 1222), (400, 1205), (405, 1135), (405, 1105)], sway=0.9, wind=1.4, thin=True)
     f.add("leg_b", None, (880, 1150), (900, 1750), [(770, 1100), (940, 1100), (960, 1350), (975, 1480), (978, 1580), (965, 1700), (1095, 1830), (1040, 1860), (930, 1840), (862, 1815), (860, 1720), (850, 1620), (825, 1570), (815, 1480), (800, 1330), (765, 1180)])
@@ -102,7 +107,7 @@ def bard():
 
 
 def duelist():
-    """Ansel: perfect coat, perfect posture, one glove."""
+    """Jasper: perfect coat, perfect posture, one glove."""
     f = Cutout("duelist", foot=(750, 1890), per_unit=10.4, holes=[(588, 874), (432, 1154), (978, 1393)])
     f.add("tails", "torso", (760, 950), (720, 1400), [(520, 950), (960, 950), (1015, 1400), (1005, 1465), (955, 1390), (830, 1400), (735, 1430), (735, 1290), (695, 1430), (640, 1420), (520, 1400), (470, 1390), (440, 1465), (405, 1370), (480, 1180)], sway=0.35, fill=(36, 54, 92))
     f.add("arm_b", "torso", (915, 610), (1030, 1000), [(880, 545), (925, 570), (940, 680), (965, 800), (1025, 905), (1055, 990), (1090, 1070), (1080, 1150), (1045, 1155), (1005, 1115), (1030, 1080), (1000, 1030), (975, 1035), (930, 960), (900, 830), (890, 700)])
@@ -140,7 +145,7 @@ def keeper():
 
 
 def sexton():
-    """Morrow: mud to the knees and a lantern for whoever is still out there."""
+    """Willow: mud to the knees and a lantern for whoever is still out there."""
     f = Cutout("sexton", foot=(750, 1890), per_unit=10.4, holes=[(1049, 1003), (1186, 1017), (528, 963), (569, 854)], soft=[([(1078, 1010), (1335, 1010), (1335, 1375), (1072, 1375)], GLOW["lamp"])])
     f.add("lining", "torso", (800, 1100), (760, 1420), [(640, 1100), (980, 1100), (1000, 1420), (960, 1420), (700, 1350)], sway=0.15, fill=(66, 46, 38))
     f.add("prop_b", "arm_b", (1165, 960), (1165, 1340), ("line", [(1115, 985), (1100, 1095)], 14), ("line", [(1205, 965), (1220, 1095)], 14), [(1082, 1030), (1240, 1030), (1330, 1100), (1330, 1370), (1078, 1370)], sway=0.35, wind=0.4, thin=True)
@@ -176,7 +181,30 @@ def scarecrow():
     f.add("hat", "head", (710, 360), (705, 220), [(465, 400), (490, 365), (600, 330), (630, 240), (700, 215), (800, 240), (830, 350), (950, 400), (880, 450), (800, 380), (640, 355), (580, 460), (540, 455)], sway=0.08)
     f.add("arm_b", "torso", (590, 680), (250, 700), [(640, 590), (600, 600), (470, 620), (320, 630), (215, 600), (180, 650), (130, 690), (130, 745), (190, 765), (285, 835), (345, 815), (350, 770), (430, 750), (585, 750), (640, 720)], thin=True)
     f.add("crow", "arm_b", (390, 640), None, [(255, 450), (320, 412), (370, 430), (420, 480), (480, 550), (525, 600), (470, 610), (410, 600), (415, 660), (340, 665), (370, 600), (310, 550), (300, 470)], thin=True)
+    # It has only one wing in the picture, folded. The same wing, bigger and opened out, is for flying.
+    wing = Image.open(os.path.join(PICTURES, "scarecrow.webp")).convert("RGB")
+    f.plan.insert(-1, crow_wing(f, wing, "crow_wing_f", 0.66))  # one goes behind its back
+    f.plan.append(crow_wing(f, wing, "crow_wing_b", 1.0))
     return f
+
+
+def crow_wing(f, picture, name, light):
+    shoulder, tip, big = (372, 482), (523, 597), 1.8
+    mask = Image.new("L", picture.size)
+    ImageDraw.Draw(mask).polygon([(360, 478), (372, 470), (392, 470), (425, 490), (455, 520), (485, 555), (523, 597), (490, 592), (440, 570), (400, 545), (372, 515)], fill=255)
+    feathers = Image.eval(picture, lambda v: min(255, round(v * light))).convert("RGBA")
+    feathers.putalpha(mask.filter(ImageFilter.GaussianBlur(1)))
+    r = 210
+    im = feathers.crop((shoulder[0] - r, shoulder[1] - r, shoulder[0] + r, shoulder[1] + r)).convert("RGBa")
+    im = im.rotate(88, Image.BICUBIC)  # raised
+    size = round(2 * r * big * f.scale / f.per_unit)
+    im = im.resize((size, size), Image.LANCZOS).convert("RGBA")
+    box = im.getbbox()
+    at = f.unit(shoulder)
+    long = np.hypot(tip[0] - shoulder[0], tip[1] - shoulder[1]) * big / f.per_unit
+    return {"name": name, "sprite": {
+        "name": name, "parent": "crow", "pivot": at, "tip": (round(at[0] + long * 0.64, 2), round(at[1] - long * 0.77, 2)), "sway": 0.0, "face": "crow:fly", "wind": 1.0,
+        "img": np.asarray(im.crop(box)), "at": (at[0] + (box[0] - size / 2) / f.scale, at[1] + (box[1] - size / 2) / f.scale)}}
 
 
 def hound():
@@ -337,17 +365,15 @@ def mirror_jester():
     return f
 
 
-def orb():
+def orb(air=(198, 136, 255)):
     """The queen's light: a white heart, a ring, and violet air around it."""
-    import numpy as np
-    from PIL import Image
     y, x = np.mgrid[-1:1:240j, -1:1:240j]
     d = np.hypot(x, y)
     ring = np.exp(-((d - 0.30) / 0.022) ** 2) * 0.7
     heart = np.clip(1.25 - d / 0.2, 0, 1)
     alpha = np.clip(heart + ring + 0.75 * np.clip(1 - d / 0.36, 0, 1) ** 0.6 + 0.55 * np.clip(1 - d, 0, 1) ** 2, 0, 1)
     white = np.clip(heart + ring, 0, 1)[..., None]
-    color = np.array([198, 136, 255]) * (1 - white) + np.array([255, 246, 255]) * white
+    color = np.array(air) * (1 - white) + np.array([255, 246, 255]) * white
     return Image.fromarray(np.dstack([color, alpha * 255]).astype(np.uint8))
 
 

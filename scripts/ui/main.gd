@@ -11,7 +11,7 @@ const ACT_PLACES := ["fields", "archive", "crown"]
 const FADE := 0.16
 const NO_ART := "none"
 
-const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they go down you can't play their cards.\n\nYou get 3 Energy and 5 cards a turn. The enemy always shows its next move, so decide who to protect and when to hit back.\n\nRelay parts of a card only happen if the last card you played belonged to someone else. Passing the turn around the party is stronger than letting one person do everything.\n\nFour can fight at once. Heroes you meet beyond that wait at camp, and you can swap them in at any campfire. Each hero has items of their own, which work by themselves.\n\nWounds carry over between fights. Hover over any card to see what its keywords mean."
+const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the little light for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next."
 
 var run: RunState
 var _place: Place
@@ -165,11 +165,12 @@ func _fight(room: Dictionary) -> bool:
 	var earned := run.finish_fight(combat, room["type"])
 	for m in run.members:
 		_hp_shown[m["id"]] = m["hp"]
-	if await _spirit_screen(room["id"], earned) == "release":
+	var choice := await _spirit_screen(room["id"], earned)
+	if choice == "release":
 		run.release_spirit()
-		await _card_reward("Someone in the party is changed by it. Choose a card.", run.card_choices())
+		await _card_reward("The spirit is free. Choose a card to remember it by.", run.card_choices())
 	else:
-		run.bind_spirit(room["id"])
+		run.bind_spirit(room["id"], choice)
 	if room["type"] != "fight":
 		await _trait_screen()
 	if run.finds_item(room["type"]):
@@ -178,8 +179,11 @@ func _fight(room: Dictionary) -> bool:
 
 
 func _end_act() -> void:
-	await _story(Story.ACTS[run.act]["after"], "The road goes on", "")
+	await _story(Story.ACTS[run.act]["after"], "The Road Goes On", "")
 	run.next_act()
+	var learnt: Dictionary = Princess.STAGES[run.light_stage()]
+	await _story("%s\n\nWhen you ask the little light for help in a fight, she now does this as well:\n\n%s" % [learnt["what"], CardDef.describe(learnt["fx"], "", false)],
+		"The Little Light", "people/princess", "Continue", "level_up")
 	if run.act == 1:
 		await _recruit_screen()
 	elif run.act == 2:
@@ -192,14 +196,14 @@ func _reveal() -> void:
 	var kept := run.traitor_is_here()
 	var fought := not run.member(RunState.TRAITOR).is_empty() # not just waiting at camp
 	var who := _stand_in_name() if fought else ""
-	await _story(Story.REVEAL_QUEEN, "What the Queen remembers", "people/queen")
-	await _story(Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT, "Odile", "people/mender", "\"Odile?\"", "encounter")
+	await _story(Story.REVEAL_QUEEN, "What the Queen Remembered", "people/queen")
+	await _story(Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT, "Hazel", "people/mender", "\"Hazel?\"", "encounter")
 	await _story(Story.REVEAL_WHY, "The one who cast it", "people/odile", "Continue", "rage")
 	run.traitor_turns()
 	var text := Story.REVEAL_TEAM_KEPT if fought else Story.REVEAL_TEAM_LEFT
 	var rules := Story.REVEAL_TEAM_KEPT_RULES if fought else Story.REVEAL_TEAM_LEFT_RULES
 	await _story("%s\n\n%s" % [text.format({"who": who}), rules.format({"who": who})],
-		"The last of you", "", "Stop her", "recruit" if fought else "page")
+		"The Last of You", "", "Stop her", "recruit" if fought else "page")
 
 
 func _finale() -> void:
@@ -253,7 +257,7 @@ func _note_shown() -> void:
 
 func _top_bar() -> Control:
 	var p := Kit.panel()
-	var h := Kit.hbox(22)
+	var h := Kit.hbox(15)
 	p.add_child(h)
 	var act: Dictionary = Story.ACTS[run.act]
 	h.add_child(Kit.label("Act %d: %s" % [run.act + 1, act["name"]], 22, Kit.GOLD))
@@ -338,7 +342,7 @@ func _title_screen() -> void:
 		var title := Kit.title(Story.TITLE, 100)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		v.add_child(title)
-		v.add_child(Kit.painted("A grieving queen is erasing her kingdom.\nThree people still remember it.", 24, Kit.CREAM, false))
+		v.add_child(Kit.painted(Story.TAGLINE, 24, Kit.CREAM, false))
 		var buttons := Kit.vbox(12)
 		_host.add_child(buttons)
 		if saved != null:
@@ -370,10 +374,119 @@ func _title_screen() -> void:
 				run = RunState.new_run()
 				_place.go("valley")
 				for i in Story.INTRO.size():
-					await _story(Story.INTRO[i], Story.TITLE, Story.INTRO_ART[i])
+					await _intro_page(Story.INTRO[i])
 				return
 			"help":
-				await _story(HOW_TO, "How to play", "icons/cards", "Got it")
+				await _story(HOW_TO, "How to play", "icons/cards", "Next")
+				await _choice_page(Story.INTRO[-1]["text"], "How to play", "Got it")
+
+
+func _intro_page(page: Dictionary) -> void:
+	_place.go(page["place"])
+	match page["art"]:
+		"PARTY": await _cast_page(page["text"])
+		"CHOICE": await _choice_page(page["text"], "Release or Bind", "Set out")
+		_: await _story(page["text"], Story.TITLE, page["art"])
+
+
+## The heroes, standing in the valley one beside another, and who each of them is.
+func _cast_page(text: String) -> void:
+	_new_screen()
+	Sfx.play("page")
+	var margin := Kit.screen(20)
+	_host.add_child(margin)
+	var v := Kit.vbox(0)
+	margin.add_child(v)
+	var p := Kit.panel(Kit.FRAME, 14)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(p)
+	var words := Kit.prose(text, 23, 900, Kit.TEXT, true)
+	p.add_child(words)
+	Motion.write_out(words)
+	Motion.enter(p, 0.0, Vector2(0, -26))
+	v.add_child(Kit.spacer())
+	var row := Kit.hbox(26, true)
+	v.add_child(row)
+	var delay := 0.25
+	# The princess keeps close to Bram, and well away from Hazel: a clue nobody is told about yet.
+	for id in ["princess"] + PartyLibrary.STARTING_PARTY:
+		var one := Kit.vbox(6)
+		one.size_flags_vertical = Control.SIZE_SHRINK_END
+		var a := Actor.new().setup(id, 7.4)
+		one.add_child(a)
+		var tag := Kit.panel(Kit.PAPER, 9)
+		var lines := Kit.vbox(0)
+		tag.add_child(lines)
+		lines.add_child(Kit.label(Princess.STAGES[0]["name"] if id == "princess" else _full_name(id), 21, Kit.GOLD, true))
+		lines.add_child(Kit.prose(Story.CAST[id], 17, 236, Kit.TEXT, true))
+		one.add_child(tag)
+		row.add_child(one)
+		# They come in one at a time, and each has a moment to be looked at.
+		Motion.enter(one, delay, Vector2(-70, 0) if id != "princess" else Vector2(0, -70))
+		if id != "princess":
+			a.create_tween().tween_callback(func(): a.jump(Vector2.ZERO, 0.32, 16.0)).set_delay(delay + 0.22)
+		delay += 0.22
+	v.add_child(_gap(10))
+	var b := Kit.button("Continue", _choose(true), 200)
+	v.add_child(b)
+	await chosen
+
+
+## What becomes of a spirit, in pictures.
+func _choice_page(text: String, title: String, button: String) -> void:
+	_new_screen()
+	Sfx.play("page")
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_host.add_child(center)
+	var p := Kit.panel(Kit.FRAME, 18)
+	center.add_child(p)
+	var v := Kit.vbox(12)
+	p.add_child(v)
+	var name_label := Kit.title(title, 36, true)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(name_label)
+	v.add_child(Kit.prose(text, 21, 1000, Kit.TEXT, true))
+	var row := Kit.hbox(20, true)
+	v.add_child(row)
+	for binds in [false, true]:
+		row.add_child(SpiritDiagram.new().setup(binds))
+	v.add_child(Kit.button(button, _choose(true), 200))
+	Motion.enter(p, 0.0, Vector2(0, 26), 0.97)
+	Motion.enter_each(row.get_children(), 0.15)
+	await chosen
+
+
+func _gap(tall: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = tall
+	return c
+
+
+func _full_name(id: String) -> String:
+	return "%s, the %s" % [PartyLibrary.MEMBERS[id]["person"], PartyLibrary.MEMBERS[id]["name"]]
+
+
+## Everyone together, as they would stand for a picture: some in front, some behind, and the princess
+## where she can see.
+func _group() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(480, 470)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ids: Array = run.member_ids()
+	var spots := [Vector2(150, 400), Vector2(345, 392), Vector2(62, 455), Vector2(430, 455)]
+	if ids.size() == 3:
+		spots = [Vector2(240, 392), Vector2(80, 450), Vector2(405, 450)]
+	for i in ids.size():
+		_stand(c, ids[i], spots[i], 5.6 if spots[i].y < 420 else 6.4)
+	_stand(c, "princess", Vector2(245, 466), 6.0)
+	return c
+
+
+func _stand(on: Control, id: String, feet: Vector2, big: float) -> void:
+	var a := Actor.new().setup(id, big)
+	a.position = feet - Vector2(a.size.x / 2, a.size.y)
+	on.add_child(a)
 
 
 ## One page of story. With no picture, the party stands beside the text. With NO_ART the place itself is
@@ -393,15 +506,15 @@ func _story(text: String, title: String, art := "", button := "Continue", sound 
 	elif art != "":
 		h.add_child(Kit.illustration(art, 270))
 	else:
-		var col := Kit.vbox(16, true)
-		var ids: Array = run.member_ids() if run != null else PartyLibrary.STARTING_PARTY
-		for id in ids:
-			col.add_child(Actor.new().setup(id, 4.2 if ids.size() < 4 else 3.4).indoors())
-		h.add_child(col)
+		center.offset_left = 520
+		var group := _group()
+		_host.add_child(group)
+		group.position = Vector2(30, 216)
+		Motion.enter_each(group.get_children(), 0.1, Vector2(-60, 0))
 	var v := Kit.vbox(18, true)
 	h.add_child(v)
 	v.add_child(Kit.title(title, 40, true))
-	var words := Kit.prose(text, 21, 620)
+	var words := Kit.prose(text, 21 if text.length() < 620 else 19, 620)
 	v.add_child(words)
 	Motion.write_out(words)
 	Motion.enter(p, 0.0, Vector2(0, 26), 0.97)
@@ -423,6 +536,7 @@ func _map_screen() -> int:
 
 # ------------------------------------------------------------------ after a fight
 
+## Returns "release", or the id of the Echo to keep.
 func _spirit_screen(foe_id: String, earned: int) -> String:
 	var foe: Dictionary = FoeLibrary.FOES[foe_id]
 	var content := _frame()
@@ -431,31 +545,34 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	content.add_child(sheet)
 	var top := Kit.hbox(30, true)
 	sheet.add_child(top)
-	var ghost := Actor.new().setup(foe_id, 3.0).indoors().face_other_way()
+	var ghost := Actor.new().setup(foe_id, 2.6).indoors().face_other_way()
 	ghost.tint(Color(0.80, 0.95, 1.25, 0.72))
 	top.add_child(ghost)
 	var v := Kit.vbox(8, true)
 	top.add_child(v)
-	v.add_child(Kit.label("%s is still. You find %d silver." % [foe["name"], earned], 18, Kit.DIM))
+	v.add_child(Kit.label("%s fell still, and you found %d silver." % [foe["name"], earned], 18, Kit.DIM))
 	v.add_child(Kit.prose(foe["memory"], 22, 720))
 	var options := Kit.hbox(24, true)
 	content.add_child(options)
-	options.add_child(Kit.choice("Release them",
-		"They're free. The party heals %d and you choose a card for one of your own. This spirit will stand with you at the very end." % RunState.RELEASE_HEAL,
-		_choose("release"), 460, true, "release"))
-	options.get_child(0).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var echo_side := Kit.hbox(14)
-	options.add_child(echo_side)
-	echo_side.add_child(Kit.choice("Bind them",
-		"Keep their power as this Echo, a card nobody has to be standing to play. The spell grows stronger with every spirit you hold.",
-		_choose("bind"), 400, true, "bind"))
-	echo_side.get_child(0).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var echo_card := CardView.new().setup(CardLibrary.make(foe["echo"]))
-	echo_side.add_child(echo_card)
-	var pick: String = await chosen
-	if pick == "bind":
-		_keep_card(echo_card)
-	return pick
+	var release := Kit.vbox(10, true)
+	options.add_child(release)
+	var glow := "She shines brighter: +1 Block when she helps." if (run.released + 1) % Princess.SPIRITS_PER_BLOCK == 0 and Princess.brightness(run.released) < Princess.BRIGHTEST \
+		else "She shines a little brighter."
+	release.add_child(Kit.choice("Release", "The spirit goes free. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe little light smiles. %s" % [RunState.RELEASE_HEAL, glow],
+		_choose("release"), 400, true, "release"))
+	var bind := Kit.vbox(6)
+	options.add_child(bind)
+	bind.add_child(Kit.painted("Or Bind it, and keep one of its Echoes.\nAnybody can play an Echo, but the last fight will be harder.", 19, Kit.SUNNY))
+	var echoes := Kit.hbox(16, true)
+	bind.add_child(echoes)
+	for id in foe["echoes"]:
+		var view := CardView.new().setup(CardLibrary.make(id))
+		view.picked.connect(func():
+			Sfx.play("bind")
+			_keep_card(view)
+			chosen.emit(id))
+		echoes.add_child(view)
+	return await chosen
 
 
 func _card_reward(text: String, choices: Array) -> void:
@@ -598,11 +715,11 @@ func _stand_in_name() -> String:
 	return PartyLibrary.MEMBERS[run.stand_in()]["person"]
 
 
-## Before act 3, the player can leave Odile behind. Either way the party has four people in the
+## Before act 3, the player can leave Hazel behind. Either way the party has four people in the
 ## last fight: see RunState.leave_traitor() and traitor_turns().
 func _last_page_screen() -> void:
 	var who := {"who": _stand_in_name()}
-	var v := _tale_frame("Two Readings", "people/%s" % run.stand_in(), Story.LAST_PAGE_TEXT.format(who))
+	var v := _tale_frame(Story.LAST_PAGE_TITLE, "people/%s" % run.stand_in(), Story.LAST_PAGE_TEXT.format(who))
 	var at_camp := run.member(RunState.TRAITOR).is_empty()
 	for option in [Story.LAST_PAGE_KEEP, Story.LAST_PAGE_LEAVE]:
 		var hint: String = Story.LAST_PAGE_LEAVE_CAMP if at_camp and option == Story.LAST_PAGE_LEAVE else option["hint"]
@@ -611,21 +728,27 @@ func _last_page_screen() -> void:
 	var pick: Dictionary = await chosen
 	if pick == Story.LAST_PAGE_LEAVE:
 		run.leave_traitor()
-	await _tale_result("Two Readings", "people/mender", pick["result"])
+	await _tale_result(Story.LAST_PAGE_TITLE, "people/mender", pick["result"])
 
 
 # ------------------------------------------------------------------ rest, shop, events
 
 func _rest_screen() -> void:
 	var content := _frame(true, false, "camp")
-	content.add_child(Kit.painted("A fire, and nobody hunting you for a few hours.", 23))
+	content.add_child(Kit.painted(Story.CAMPFIRE[run.act], 23))
 	var row := Kit.hbox(24, true)
 	content.add_child(row)
 	row.add_child(Kit.choice("Sleep", "Everyone heals %d%% of their max HP." % int(RunState.REST_HEAL * 100), _choose("sleep"), 380, true, "rest"))
 	row.add_child(Kit.choice("Practise", "Upgrade a card in your deck.", _choose("practise"), 380, not run.upgradable().is_empty(), "click"))
 	if not run.camp.is_empty():
 		content.add_child(Kit.button("Change the party", _choose("party"), 240))
-	content.add_child(Kit.picture("icons/fire_camp", 170)) # last, so that it stands on the ground
+	# Last, so that they are on the ground.
+	var fire := Kit.hbox(4, true)
+	fire.add_child(Kit.picture("icons/fire_camp", 170))
+	var light := Actor.new().setup("princess", 4.6).face_other_way()
+	light.size_flags_vertical = Control.SIZE_SHRINK_END
+	fire.add_child(light)
+	content.add_child(fire)
 	var pick: String = await chosen
 	if pick == "party":
 		await _camp_screen()
@@ -643,7 +766,7 @@ func _shop_screen() -> void:
 	while true:
 		var content := _beside_cart(_frame(true, refresh, "pedlar"), refresh)
 		refresh = true
-		content.add_child(Kit.painted("\"Silver's silver. I write down who I am every night, so mind you don't cheat me.\"", 20))
+		content.add_child(Kit.painted(Story.PEDLAR, 20))
 		var row := Kit.hbox(16, true)
 		content.add_child(row)
 		for ware in stock:
@@ -740,7 +863,7 @@ func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	var h := Kit.hbox(36, true)
 	sheet.add_child(h)
 	h.add_child(Kit.illustration(art, 240))
-	var v := Kit.vbox(6, true)
+	var v := Kit.vbox(4, true)
 	h.add_child(v)
 	v.add_child(Kit.title(title, 30, true))
 	var words := Kit.prose(text, 18, 700)
@@ -821,6 +944,11 @@ func _show_party() -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	scroll.add_child(grid)
+	var her := Kit.hbox(14, true)
+	her.add_child(Actor.new().setup("princess", 2.8))
+	her.add_child(Kit.painted("%s. Once in every fight: %s" % [Princess.STAGES[run.light_stage()]["name"], Princess.describe(run.light_stage(), run.released)], 19, Kit.SUNNY, false))
+	v.add_child(her)
+	v.move_child(her, 1)
 	for m in run.members + run.camp:
 		var info: Dictionary = PartyLibrary.MEMBERS[m["id"]]
 		var p := Kit.panel(Kit.PAPER if m.has("cards") else Kit.FRAME)

@@ -39,7 +39,7 @@ const CARDS := {
 		"fx": [{"type": "damage", "amount": 5}, {"type": "damage", "amount": 6, "relay": true}]},
 	"from_shadow": {"name": "From Shadow", "owner": "striker", "cost": 0, "up": [2, 0],
 		"fx": [{"type": "damage", "amount": 4}, {"type": "draw", "amount": 1, "relay": true}]},
-	"hamstring": {"name": "Hamstring", "owner": "striker", "cost": 1, "up": [2, 1],
+	"hamstring": {"name": "Low Cut", "owner": "striker", "cost": 1, "up": [2, 1],
 		"fx": [{"type": "damage", "amount": 5}, {"type": "weaken", "amount": 1}]},
 	"reckless_lunge": {"name": "Reckless Lunge", "owner": "striker", "cost": 1, "up": [4, 0],
 		"fx": [{"type": "damage", "amount": 13}, {"type": "lose_hp", "amount": 3}]},
@@ -96,11 +96,11 @@ const CARDS := {
 		"fx": [{"type": "block", "amount": 5, "target": "ally"}, {"type": "strength", "amount": 1, "target": "ally", "relay": true}]},
 	"forge_spark": {"name": "Forge Spark", "owner": "runesmith", "cost": 1, "up": [3, 0],
 		"fx": [{"type": "damage", "amount": 6}, {"type": "energy", "amount": 1, "relay": true}]},
-	"inscribe": {"name": "Inscribe", "owner": "runesmith", "cost": 1, "up": [1, 1],
+	"inscribe": {"name": "Carve a Rune", "owner": "runesmith", "cost": 1, "up": [1, 1],
 		"fx": [{"type": "draw", "amount": 2}, {"type": "block", "amount": 3, "target": "all", "relay": true}]},
 	"hammer_fall": {"name": "Hammer Fall", "owner": "runesmith", "cost": 2, "up": [4, 1],
 		"fx": [{"type": "damage", "amount": 13}, {"type": "weaken", "amount": 1}]},
-	"runic_dome": {"name": "Runic Dome", "owner": "runesmith", "cost": 2, "up": [2, 0],
+	"runic_dome": {"name": "Dome of Runes", "owner": "runesmith", "cost": 2, "up": [2, 0],
 		"fx": [{"type": "block", "amount": 7, "target": "all"}, {"type": "draw", "amount": 1}]},
 	"edge_rune": {"name": "Edge Rune", "owner": "runesmith", "cost": 2, "up_cost": 1, "fades": true, "rare": true,
 		"fx": [{"type": "strength", "amount": 2, "target": "all"}]},
@@ -117,18 +117,18 @@ const CARDS := {
 		"fx": [{"type": "damage", "amount": 5}, {"type": "weaken", "amount": 1}]},
 	"small_names": {"name": "Small Names", "owner": "bard", "cost": 1, "up": [1, 0],
 		"fx": [{"type": "heal", "amount": 3, "target": "all"}, {"type": "draw", "amount": 1}]},
-	"bawdy_ballad": {"name": "Bawdy Ballad", "owner": "bard", "cost": 0, "up": [1, 0],
+	"bawdy_ballad": {"name": "Silly Song", "owner": "bard", "cost": 0, "up": [1, 0],
 		"fx": [{"type": "expose", "amount": 1}, {"type": "draw", "amount": 1, "relay": true}]},
 	"everyone_sings": {"name": "Everyone Sings", "owner": "bard", "cost": 2, "up": [2], "rare": true,
 		"fx": [{"type": "damage_chorus", "amount": 7}]},
 	"encore": {"name": "Encore", "owner": "bard", "cost": 0, "up": [0, 1], "fades": true, "rare": true,
 		"fx": [{"type": "unearth", "amount": 2}, {"type": "energy", "amount": 1}]},
 	# ------------------------------------------------ Duelist (found on the road): Riposte, hurting whoever hits him
-	"riposte": {"name": "Riposte", "owner": "duelist", "cost": 1, "starter": true, "up": [2, 1],
+	"riposte": {"name": "Parry", "owner": "duelist", "cost": 1, "starter": true, "up": [2, 1],
 		"fx": [{"type": "block", "amount": 7}, {"type": "riposte", "amount": 5}]},
 	"lunge": {"name": "Lunge", "owner": "duelist", "cost": 1, "starter": true, "up": [3],
 		"fx": [{"type": "damage", "amount": 9}]},
-	"en_garde": {"name": "En Garde", "owner": "duelist", "cost": 1, "starter": true, "up": [0, 2, 2],
+	"en_garde": {"name": "On Guard", "owner": "duelist", "cost": 1, "starter": true, "up": [0, 2, 2],
 		"fx": [{"type": "taunt"}, {"type": "riposte", "amount": 6}, {"type": "block", "amount": 7}]},
 	"measured_step": {"name": "Measured Step", "owner": "duelist", "cost": 0, "up": [2, 1],
 		"fx": [{"type": "block", "amount": 4}, {"type": "riposte", "amount": 1}]},
@@ -161,7 +161,7 @@ const CARDS := {
 		"fx": [{"type": "companion", "amount": 5}]},
 	"off_the_leash": {"name": "Off the Leash", "owner": "keeper", "cost": 3, "up": [2], "rare": true,
 		"fx": [{"type": "companion_strike", "amount": 2, "times": 4}]},
-	# ------------------------------------------------ Sexton (found on the road): the discard pile
+	# ------------------------------------------------ Gravedigger (found on the road): the discard pile
 	"dig": {"name": "Dig", "owner": "sexton", "cost": 1, "starter": true, "up": [3, 0],
 		"fx": [{"type": "damage", "amount": 5}, {"type": "unearth", "amount": 1, "relay": true}]},
 	"shallow_grave": {"name": "Shallow Grave", "owner": "sexton", "cost": 1, "starter": true, "up": [4],
@@ -172,43 +172,87 @@ const CARDS := {
 		"fx": [{"type": "block", "amount": 9, "target": "ally"}]},
 	"cold_earth": {"name": "Cold Earth", "owner": "sexton", "cost": 1, "up": [2, 1],
 		"fx": [{"type": "damage", "amount": 5}, {"type": "expose", "amount": 1}]},
-	"exhume": {"name": "Exhume", "owner": "sexton", "cost": 0, "up": [1], "fades": true,
+	"exhume": {"name": "Dig Them Up", "owner": "sexton", "cost": 0, "up": [1], "fades": true,
 		"fx": [{"type": "unearth", "amount": 2}]},
 	"procession": {"name": "Procession", "owner": "sexton", "cost": 2, "up": [5, 0],
 		"fx": [{"type": "damage_from_discard", "amount": 5}, {"type": "weaken", "amount": 1}]},
 	"every_grave": {"name": "Open Every Grave", "owner": "sexton", "cost": 2, "up": [0, 1], "fades": true, "rare": true,
 		"fx": [{"type": "unearth", "amount": 4}, {"type": "energy", "amount": 1}]},
-	"nobody_forgotten": {"name": "Nobody Forgotten", "owner": "sexton", "cost": 1, "up": [4, 1], "rare": true,
+	"nobody_forgotten": {"name": "None Forgotten", "owner": "sexton", "cost": 1, "up": [4, 1], "rare": true,
 		"fx": [{"type": "damage_from_discard", "amount": 6}, {"type": "block", "amount": 3, "target": "all"}]},
-	# ------------------------------------------------ Echoes: what you keep if you bind a spirit
-	"echo_scarecrow": {"name": "Last Harvest", "owner": "echo", "cost": 1, "up": [3, 2],
+	# ------------------------------------------------ Echoes: what you keep if you bind a spirit. Each foe offers three
+	"echo_scarecrow": {"name": "Last Harvest", "owner": "echo", "foe": "scarecrow", "cost": 1, "up": [3, 2],
 		"fx": [{"type": "damage", "amount": 9}, {"type": "heal", "amount": 5, "target": "lowest"}]},
-	"echo_hound": {"name": "Loyal Fangs", "owner": "echo", "cost": 1, "up": [1],
+	"echo_straw_storm": {"name": "Straw Storm", "owner": "echo", "foe": "scarecrow", "cost": 1, "up": [3, 1],
+		"fx": [{"type": "damage", "amount": 7}, {"type": "weaken", "amount": 2}]},
+	"echo_patched_coat": {"name": "Patched Coat", "owner": "echo", "foe": "scarecrow", "cost": 1, "up": [2],
+		"fx": [{"type": "block", "amount": 5, "target": "all"}]},
+	"echo_hound": {"name": "Loyal Fangs", "owner": "echo", "foe": "hound", "cost": 1, "up": [1],
 		"fx": [{"type": "damage", "amount": 4, "times": 3}]},
-	"echo_bellringer": {"name": "The Toll", "owner": "echo", "cost": 2, "up": [4, 1, 1],
+	"echo_wait_by_the_gate": {"name": "Wait by the Gate", "owner": "echo", "foe": "hound", "cost": 1, "up": [4, 0],
+		"fx": [{"type": "block", "amount": 9, "target": "ally"}, {"type": "draw", "amount": 1}]},
+	"echo_moon_howl": {"name": "Howl at the Moon", "owner": "echo", "foe": "hound", "cost": 1, "up": [0, 1], "fades": true,
+		"fx": [{"type": "strength", "amount": 1, "target": "all"}, {"type": "draw", "amount": 1}]},
+	"echo_bellringer": {"name": "The Toll", "owner": "echo", "foe": "bellringer", "cost": 2, "up": [4, 1, 1],
 		"fx": [{"type": "damage", "amount": 12}, {"type": "expose", "amount": 2}, {"type": "weaken", "amount": 2}]},
-	"echo_colossus": {"name": "Heart of Stone", "owner": "echo", "cost": 2, "up": [4],
+	"echo_wedding_bells": {"name": "Wedding Bells", "owner": "echo", "foe": "bellringer", "cost": 1, "up": [2],
+		"fx": [{"type": "heal", "amount": 5, "target": "all"}]},
+	"echo_alarm_bell": {"name": "Alarm Bell", "owner": "echo", "foe": "bellringer", "cost": 0, "up": [0, 1], "fades": true,
+		"fx": [{"type": "energy", "amount": 1}, {"type": "draw", "amount": 2}]},
+	"echo_colossus": {"name": "Heart of Stone", "owner": "echo", "foe": "colossus", "cost": 2, "up": [4],
 		"fx": [{"type": "block", "amount": 13, "target": "all"}]},
-	"echo_ink_wraith": {"name": "Spilled Ink", "owner": "echo", "cost": 0, "up": [1, 0],
+	"echo_giants_fist": {"name": "Giant's Fist", "owner": "echo", "foe": "colossus", "cost": 2, "up": [5, 1],
+		"fx": [{"type": "damage", "amount": 18}, {"type": "weaken", "amount": 1}]},
+	"echo_four_hundred_names": {"name": "Four Hundred Names", "owner": "echo", "foe": "colossus", "cost": 2, "up": [2, 1],
+		"fx": [{"type": "heal", "amount": 6, "target": "all"}, {"type": "draw", "amount": 1}]},
+	"echo_ink_wraith": {"name": "Spilled Ink", "owner": "echo", "foe": "ink_wraith", "cost": 0, "up": [1, 0],
 		"fx": [{"type": "draw", "amount": 2}, {"type": "weaken", "amount": 1}]},
-	"echo_paper_moth": {"name": "Moth Dust", "owner": "echo", "cost": 1, "up": [1, 1],
+	"echo_blot_out": {"name": "Blot Out", "owner": "echo", "foe": "ink_wraith", "cost": 1, "up": [3, 1],
+		"fx": [{"type": "damage", "amount": 8}, {"type": "burn", "amount": 4}]},
+	"echo_last_letter": {"name": "The Last Letter", "owner": "echo", "foe": "ink_wraith", "cost": 1, "up": [4, 0],
+		"fx": [{"type": "heal", "amount": 9, "target": "ally"}, {"type": "draw", "amount": 1}]},
+	"echo_paper_moth": {"name": "Moth Dust", "owner": "echo", "foe": "paper_moth", "cost": 1, "up": [1, 1],
 		"fx": [{"type": "expose", "amount": 2}, {"type": "weaken", "amount": 2}]},
-	"echo_chained_tome": {"name": "Forbidden Page", "owner": "echo", "cost": 0, "up": [1, 0], "fades": true,
+	"echo_paper_cuts": {"name": "Paper Cuts", "owner": "echo", "foe": "paper_moth", "cost": 1, "up": [1],
+		"fx": [{"type": "damage", "amount": 3, "times": 5}]},
+	"echo_love_letter": {"name": "Love Letter", "owner": "echo", "foe": "paper_moth", "cost": 1, "up": [1], "fades": true,
+		"fx": [{"type": "strength", "amount": 3, "target": "ally"}]},
+	"echo_chained_tome": {"name": "Forbidden Page", "owner": "echo", "foe": "chained_tome", "cost": 0, "up": [1, 0], "fades": true,
 		"fx": [{"type": "energy", "amount": 2}, {"type": "draw", "amount": 2}]},
-	"echo_archivist": {"name": "Total Recall", "owner": "echo", "cost": 1, "up_cost": 0,
+	"echo_hungry_book": {"name": "Hungry Book", "owner": "echo", "foe": "chained_tome", "cost": 2, "up": [5, 2],
+		"fx": [{"type": "damage", "amount": 20}, {"type": "heal", "amount": 6, "target": "lowest"}]},
+	"echo_loose_chains": {"name": "Loose Chains", "owner": "echo", "foe": "chained_tome", "cost": 1, "up": [1, 2],
+		"fx": [{"type": "weaken", "amount": 2}, {"type": "block", "amount": 5, "target": "all"}]},
+	"echo_archivist": {"name": "Total Recall", "owner": "echo", "foe": "archivist", "cost": 1, "up_cost": 0,
 		"fx": [{"type": "draw", "amount": 4}]},
-	"echo_court_knight": {"name": "Empty Armour", "owner": "echo", "cost": 1, "up": [2],
+	"echo_overdue": {"name": "Overdue", "owner": "echo", "foe": "archivist", "cost": 1, "up": [5],
+		"fx": [{"type": "damage_from_discard", "amount": 9}]},
+	"echo_quiet_please": {"name": "Quiet, Please", "owner": "echo", "foe": "archivist", "cost": 1, "up": [1, 1, 0],
+		"fx": [{"type": "weaken", "amount": 2}, {"type": "expose", "amount": 2}, {"type": "draw", "amount": 1}]},
+	"echo_court_knight": {"name": "Empty Armour", "owner": "echo", "foe": "court_knight", "cost": 1, "up": [2],
 		"fx": [{"type": "block", "amount": 7, "target": "all"}]},
-	"echo_mirror_jester": {"name": "Cruel Joke", "owner": "echo", "cost": 1, "up": [3],
+	"echo_knights_charge": {"name": "Knight's Charge", "owner": "echo", "foe": "court_knight", "cost": 1, "up": [3, 1],
+		"fx": [{"type": "damage", "amount": 11}, {"type": "block", "amount": 3, "target": "all"}]},
+	"echo_four_miles": {"name": "Four Miles Home", "owner": "echo", "foe": "court_knight", "cost": 1, "up": [4, 1],
+		"fx": [{"type": "block", "amount": 12, "target": "ally"}, {"type": "heal", "amount": 4, "target": "ally"}]},
+	"echo_mirror_jester": {"name": "Cruel Joke", "owner": "echo", "foe": "mirror_jester", "cost": 1, "up": [3],
 		"fx": [{"type": "burn", "amount": 8}]},
-	"echo_executioner": {"name": "Final Verdict", "owner": "echo", "cost": 2, "up": [8],
+	"echo_juggling_knives": {"name": "Juggling Knives", "owner": "echo", "foe": "mirror_jester", "cost": 1, "up": [1],
+		"fx": [{"type": "damage", "amount": 4, "times": 4}]},
+	"echo_better_joke": {"name": "A Better Joke", "owner": "echo", "foe": "mirror_jester", "cost": 1, "up": [1, 1],
+		"fx": [{"type": "heal", "amount": 4, "target": "all"}, {"type": "draw", "amount": 1}]},
+	"echo_executioner": {"name": "Final Verdict", "owner": "echo", "foe": "executioner", "cost": 2, "up": [8],
 		"fx": [{"type": "damage", "amount": 26}]},
+	"echo_eleven_let_go": {"name": "Eleven Let Go", "owner": "echo", "foe": "executioner", "cost": 1, "up": [3], "fades": true,
+		"fx": [{"type": "heal", "amount": 11, "target": "all"}]},
+	"echo_sharpened_axe": {"name": "Sharpened Axe", "owner": "echo", "foe": "executioner", "cost": 2, "up_cost": 1, "fades": true,
+		"fx": [{"type": "strength", "amount": 3, "target": "all"}]},
 	# ------------------------------------------------ Curse
 	"forgotten": {"name": "Forgotten", "owner": "curse", "cost": 0, "fx": []},
 }
 
 
-## A `lesson` is a card Odile taught the party before she turned on them. It no longer needs her.
+## A `lesson` is a card Hazel taught the party before she turned on them. It no longer needs her.
 static func make(id: String, upgraded := false, lesson := false) -> CardDef:
 	var d: Dictionary = CARDS[id]
 	var c := CardDef.new()
@@ -219,13 +263,14 @@ static func make(id: String, upgraded := false, lesson := false) -> CardDef:
 	c.cost = d["up_cost"] if upgraded and d.has("up_cost") else d["cost"]
 	c.fades = d.get("fades", false)
 	c.rare = d.get("rare", false)
+	c.foe = d.get("foe", "")
 	c.effects = d["fx"].duplicate(true)
 	if upgraded and d.has("up"):
 		for i in d["up"].size():
 			if d["up"][i] != 0:
 				c.effects[i]["amount"] += d["up"][i]
 	if id == "forgotten":
-		c.text = "Something you used to know. Can't be played."
+		c.text = "Something you used to know. It can't be played."
 	else:
 		c.text = CardDef.describe(c.effects, PartyLibrary.member_name(c.owner_id), c.fades)
 	return c

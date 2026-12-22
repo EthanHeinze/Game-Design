@@ -22,19 +22,19 @@ const FX_FPS := 36.0
 const HERO_STYLE := {
 	"warden": {"move": "dash", "fx": ["impact"], "time": 0.27},
 	"striker": {"move": "dash", "fx": ["slash", "slash_up"], "time": 0.21, "trail": true},
-	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.36},
+	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.44},
 	"hexer": {"move": "cast", "fx": ["fire"], "bolt": "bolt_fire"},
-	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.38, "heavy": true},
+	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.48, "heavy": true},
 	"bard": {"move": "cast", "fx": ["sparkle", "impact_arcane"], "bolt": "bolt_light"},
 	"duelist": {"move": "dash", "fx": ["slash_up", "slash"], "time": 0.19, "trail": true},
 	"keeper": {"move": "cast", "fx": ["claw"]},
 	"sexton": {"move": "dash", "fx": ["impact"], "time": 0.30, "heavy": true},
 	"echo": {"move": "echo", "fx": ["impact_arcane"]},
-	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.36}, # done by whoever is standing
+	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.44}, # done by whoever is standing
 }
 ## Same for foes. "debris" is what flies off them when they're hit.
 const FOE_STYLE := {
-	"scarecrow": {"move": "dash", "fx": "claw", "debris": "straw"},
+	"scarecrow": {"move": "hop", "fx": "claw", "debris": "straw"}, # it only has the one leg,
 	"hound": {"move": "dash", "fx": "claw"},
 	"bellringer": {"move": "dash", "fx": "impact", "heavy": true},
 	"colossus": {"move": "dash", "fx": "impact", "debris": "stone", "heavy": true},
@@ -78,6 +78,7 @@ var heroes := {}
 var foe: Actor
 var foe_id := ""
 var stage: Control
+var princess: Actor
 
 var _queue: Array[Dictionary] = []
 var _playing := false
@@ -124,6 +125,7 @@ func _run() -> void:
 		var e: Dictionary = _queue.pop_front()
 		match e["type"]:
 			"card": await _on_card(e)
+			"light": await _on_light()
 			"strike": await _on_strike(e)
 			"intent": await _on_intent(e)
 			"hit": await _on_hit(e)
@@ -171,7 +173,7 @@ func _on_card(e: Dictionary) -> void:
 	_style = HERO_STYLE[card.owner_id]
 	var attacks := _next_is("strike", ["effect"])
 	if card.owner_id == "echo":
-		await _summon(card.id.trim_prefix("echo_"))
+		await _summon(card.foe)
 		return
 	if card.owner_id == "lesson":
 		_attacker = heroes[heroes.keys().filter(func(id): return e["units"][id].is_alive())[0]]
@@ -180,7 +182,7 @@ func _on_card(e: Dictionary) -> void:
 	_attacker.z_index = 5
 	if not attacks:
 		_attacker.set_pose("cast")
-		_attacker.travel(Vector2.ZERO, _beat(0.24), 14.0)
+		_attacker.stretch(Vector2(1.07, 0.90)) # down, and then up with the spell
 		Sfx.play_varied("cast")
 		await _wait(0.2)
 		return
@@ -196,7 +198,13 @@ func _on_card(e: Dictionary) -> void:
 		return
 	Sfx.play_varied("hop" if _style["move"] == "hop" else "dash")
 	var time: float = _beat(_style["time"])
-	var tw := _attacker.travel(_spot_by_foe(_attacker), time, 90.0 if _style["move"] == "hop" else 0.0)
+	var spot := _spot_by_foe(_attacker)
+	var tw: Tween
+	if _style["move"] == "hop":
+		tw = _attacker.jump(spot, time, 120.0)
+	else:
+		_attacker.puff(0.7)
+		tw = _attacker.travel(spot, time)
 	if _style.get("trail", false):
 		for i in 3:
 			_attacker.afterimage(self)
@@ -309,6 +317,22 @@ func _on_item(e: Dictionary) -> void:
 	await _wait(0.12)
 
 
+## The princess shines, and everyone near her is lit by it.
+func _on_light() -> void:
+	await _send_home()
+	princess.set_pose("cast")
+	princess.stretch(Vector2(0.88, 1.16))
+	Sfx.play("release")
+	_light_up(Color(1.0, 0.80, 0.40), princess.body_center())
+	for i in 3:
+		_burst("sparkle" if i > 0 else "buff", princess.body_center() + Vector2(randf_range(-40, 40), randf_range(-50, 20)), false, i == 0)
+		await _wait(0.12)
+	for id in heroes:
+		_burst("sparkle", heroes[id].body_center(), false, false)
+	await _wait(0.2)
+	princess.set_pose("idle")
+
+
 # ------------------------------------------------------------------ the foe acts
 
 func _on_intent(e: Dictionary) -> void:
@@ -342,7 +366,7 @@ func _on_hit(e: Dictionary) -> void:
 		foe.set_pose("windup")
 		await _wait(0.1)
 	var first: Actor = heroes[e["target"]]
-	if _style["move"] == "dash":
+	if _style["move"] in ["dash", "hop"]:
 		# Reach the target, or the front of the group.
 		var right := first
 		for h in hits:
@@ -350,9 +374,18 @@ func _on_hit(e: Dictionary) -> void:
 				right = heroes[h["target"]]
 		var spot := Vector2(right.global_position.x + right.size.x - 30, right.global_position.y + right.size.y - foe.size.y) - foe.global_position
 		if foe.lunge().distance_to(spot) > 4:
-			foe.set_pose("strike")
-			Sfx.play_varied("dash")
-			await foe.travel(spot, _beat(0.28)).finished
+			if _style["move"] == "hop":
+				var home := foe.lunge()
+				for i in 2:
+					Sfx.play_varied("hop")
+					if i == 1:
+						foe.set_pose("strike")
+					await foe.jump(home.lerp(spot, 0.45 if i == 0 else 1.0), _beat(0.26), 62.0 if i == 0 else 96.0).finished
+			else:
+				foe.set_pose("strike")
+				Sfx.play_varied("dash")
+				foe.puff(0.7)
+				await foe.travel(spot, _beat(0.28)).finished
 	foe.set_pose("strike")
 	if _style.has("bolt"):
 		var from := foe.body_center() + Vector2(-90, 0)
@@ -446,7 +479,10 @@ func _send_home() -> void:
 	if a.pose != "down":
 		a.set_pose("idle")
 	if a.lunge().length() > 4:
-		await a.travel(Vector2.ZERO, _beat(0.30), 34.0).finished
+		if Poses.FLOATS.has(a.id):
+			await a.travel(Vector2.ZERO, _beat(0.30)).finished
+		else:
+			await a.jump(Vector2.ZERO, _beat(0.34), 14.0 if a == foe and _style.get("heavy", false) else 42.0).finished
 	a.set_lunge(Vector2.ZERO)
 	a.z_index = 0
 
@@ -463,8 +499,16 @@ func _win() -> void:
 		var a: Actor = heroes[id]
 		if a.pose != "down":
 			a.set_pose("cast")
-			a.travel(Vector2.ZERO, randf_range(0.28, 0.42), 26.0)
+			_cheer(a, randf_range(0.0, 0.22))
 	await tw.finished
+
+
+## Two jumps for joy, the second one smaller.
+func _cheer(a: Actor, delay: float) -> void:
+	var tw := a.create_tween()
+	for height in [38.0, 22.0]:
+		tw.tween_callback(func(): a.jump(Vector2.ZERO, 0.26 + height * 0.004, height)).set_delay(delay)
+		delay = 0.50
 
 
 ## True if a `type` event comes up before anything not in `past`.

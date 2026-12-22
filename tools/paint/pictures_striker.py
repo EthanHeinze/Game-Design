@@ -1,4 +1,4 @@
-"""Kestrel, cut from pictures/striker.webp."""
+"""Robin, cut from pictures/striker.webp."""
 from cutout import Cutout
 
 SEEDS = {
@@ -36,7 +36,7 @@ def cut():
 
 
 def striker():
-    """Kestrel: quick, light-fingered, never quite standing still."""
+    """Robin: quick, light-fingered, never quite standing still."""
     f = cut()
     hip, neck = (750, 1050), (775, 540)
     f.piece("cloak", "torso", (640, 600), (400, 1180), sway=0.7,

@@ -18,7 +18,7 @@ static var _models := {}
 var facing := 1.0
 ## How fast the whole figure is being carried along, in units a second. Cloth and hair lag behind it.
 var drift := Vector2.ZERO
-var face := {"eyes": "open", "mouth": "calm"}
+var face := {"eyes": "open", "mouth": "calm", "crow": "perch"}
 
 var _parts: Array = []
 var _index := {}

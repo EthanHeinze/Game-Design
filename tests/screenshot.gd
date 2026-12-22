@@ -16,17 +16,17 @@ func _initialize() -> void:
 	root.add_child(main)
 	await shot("01_title")
 	main.chosen.emit("new")
-	await shot("02_intro")
-	for i in 2:
+	for page in Story.INTRO.size():
+		await create_timer(1.2).timeout
+		await shot("02_intro_%d" % (page + 1))
 		main.chosen.emit(true)
-	await shot("03_intro_party")
-	main.chosen.emit(true)
-	await process_frame
-	main.chosen.emit(true)
 	await shot("04_map")
 	main.chosen.emit(1)
 	await shot("05_fight")
 	var ui := fight_ui()
+	ui._on_ask()
+	await create_timer(0.4).timeout
+	await shot("05_little_light")
 	ui.combat.hand.append(CardLibrary.make("follow_through"))
 	ui.combat.hand.append(CardLibrary.make("mend"))
 	ui.combat.hand.append(CardLibrary.make("passing_curse", true))

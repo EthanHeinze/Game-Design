@@ -3,7 +3,12 @@ extends Control
 ## One card: a painted portrait behind a paper frame, with its cost, icon and rules.
 ## Lifts on hover or when selected; dims when it can't be picked.
 
+## Room for the rules, in pixels.
+const RULES_TALL := 74
+
 signal picked
+## The pointer has come over it, or gone.
+signal pointed(on: bool)
 
 const SIZE := Vector2(76, 104) * 2
 const LIFT := 14.0
@@ -15,6 +20,10 @@ var _selected := false
 var _hovered := false
 var _relay := false
 var _tag: Label
+var _rules: RichTextLabel
+var _plain := ""
+## All the damage the card would do, on a wax seal.
+var _seal: PanelContainer
 var _moving: Tween
 var _bobbing: Tween
 
@@ -34,7 +43,7 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	# Echoes show the foe they came from, lessons show who taught them, and the rest show the owner.
 	var portrait := card.owner_id
 	if card.owner_id == "echo":
-		portrait = card.id.trim_prefix("echo_")
+		portrait = card.foe
 	elif card.owner_id == "lesson":
 		portrait = CardLibrary.CARDS[card.id]["owner"]
 	_add_picture("portraits/%s" % portrait, Vector2(10, 9), Vector2(132, 78))
@@ -100,6 +109,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _on_hover(on: bool) -> void:
+	pointed.emit(on)
 	_hovered = on and not Sfx.on_touch() # a finger leaves its last position behind, on whichever card slides there
 	if not _enabled or _selected:
 		return
@@ -137,6 +147,7 @@ func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:
 ## Rules text, with its numbers larger and in red so they read at a glance.
 func _add_rules(text: String) -> void:
 	var r := RichTextLabel.new()
+	_rules = r
 	r.bbcode_enabled = true
 	r.scroll_active = false
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,11 +156,69 @@ func _add_rules(text: String) -> void:
 	r.add_theme_constant_override("line_separation", -4)
 	r.position = Vector2(15, 108)
 	r.size = Vector2(SIZE.x - 30, 80)
-	# A number stays on the same line as the word before it.
-	text = RegEx.create_from_string(" (?=[+x]?\\d)").sub(text, "\u00a0", true)
-	var numbers := RegEx.create_from_string("[+x]?\\d+")
-	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=20][color=#a3172b]$0[/color][/font_size]", true)
 	_body.add_child(r)
+	_write_rules(text)
+	ready.connect(_fit_rules)
+
+
+func _write_rules(text: String) -> void:
+	_plain = text
+	if is_inside_tree():
+		_fit_rules()
+
+
+## Writes the rules as large as they will go without running into the owner's name below.
+func _fit_rules() -> void:
+	# A number stays on the same line as the word before it.
+	var text := RegEx.create_from_string(" (?=[(]?[+x↑↓]?\\d)").sub(_plain, "\u00a0", true)
+	for smaller in 4:
+		_rules.add_theme_font_size_override("normal_font_size", 15 - smaller)
+		var number := 20 - 2 * smaller
+		var t := RegEx.create_from_string("(^|[^↑↓\\d])([+x]?\\d+)").sub(text, "$1[font_size=%d][color=#a3172b]$2[/color][/font_size]" % number, true)
+		# Numbers that something in the fight has raised are green, and lowered ones are violet.
+		t = RegEx.create_from_string("↑(\\d+)").sub(t, "[font_size=%d][color=#14752f]$1[/color][/font_size]" % (number + 2), true)
+		t = RegEx.create_from_string("↓(\\d+)").sub(t, "[font_size=%d][color=#6a4c9c]$1[/color][/font_size]" % number, true)
+		_rules.text = "[center]%s[/center]" % t
+		if _rules.get_content_height() <= RULES_TALL:
+			break
+
+
+## Shows what the card would do in the fight as it stands. `now` comes from CombatState.preview_card().
+func show_damage(card: CardDef, now: Dictionary) -> void:
+	_write_rules(CardDef.describe(card.effects, PartyLibrary.member_name(card.owner_id), card.fades, now["hits"]) if card.owner_id != "curse" else card.text)
+	var total: int = now["total"]
+	if total == 0:
+		if _seal != null:
+			_seal.visible = false
+		return
+	if _seal == null:
+		_seal = PanelContainer.new()
+		_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var row := Kit.hbox(1, true)
+		_seal.add_child(row)
+		row.add_child(Kit.picture("icons/sword", 24))
+		row.add_child(Kit.outlined(Kit.label("", 25, Color.WHITE), 7))
+		_body.add_child(_seal)
+	_seal.visible = true
+	var words: Label = _seal.get_child(0).get_child(1)
+	var before := words.text
+	words.text = str(total)
+	var wax := StyleBoxFlat.new()
+	wax.bg_color = Color(0.93, 0.62, 0.12) if now["kills"] else Color(0.74, 0.18, 0.17)
+	wax.border_color = Color(1.0, 0.95, 0.80)
+	wax.set_border_width_all(2)
+	wax.set_corner_radius_all(15)
+	wax.content_margin_left = 5
+	wax.content_margin_right = 8
+	wax.shadow_color = Color(0.1, 0.05, 0.1, 0.35)
+	wax.shadow_size = 3
+	_seal.add_theme_stylebox_override("panel", wax)
+	_seal.reset_size()
+	_seal.position = Vector2(-8, 46) # on the left, where the next card in the hand never covers it
+	if before != "" and before != words.text:
+		Motion.pop(_seal, 1.25)
+	if now["kills"]:
+		tooltip_text = "This would finish the fight.\n" + tooltip_text
 
 
 func _add_text(text: String, font_size: int, color: Color, rect: Rect2, wrap := false) -> Label:

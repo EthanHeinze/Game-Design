@@ -66,7 +66,7 @@ def dyed(fs, dark, bright):
 
 
 def swirl(size, turn, wide, reach):
-    """Toma's mark, in white on black: a line that winds out from the middle."""
+    """Barnaby's mark, in white on black: a line that winds out from the middle."""
     im = Image.new("L", (size, size))
     t = np.linspace(0.12, 1, 120)
     pts = [(size / 2 + np.cos(a) * r, size / 2 + np.sin(a) * r) for a, r in zip(t * 4 * np.pi + turn, t * reach)]

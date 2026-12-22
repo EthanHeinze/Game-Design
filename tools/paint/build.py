@@ -19,14 +19,16 @@ from rig import ROOT
 
 def character(name):
     import pictures
+    import princess
     import ui
-    fig = getattr(pictures, name)()
+    fig = getattr(princess if name == "princess" else pictures, name)()
     if fig.plan:
         fig.finish()
     is_foe = fig.half > 200
     size = fig.save()
     im = fig.picture()
-    ui.portraits(name, im, fig, is_foe)
+    if name != "princess":  # she is never on a card
+        ui.portraits(name, im, fig, is_foe)
     return f"{name}: rig {size[0]}x{size[1]}, {len(fig.parts)} parts"
 
 
@@ -37,7 +39,7 @@ def jobs():
     import things
     import ui
     sets = {
-        "rigs": [(character, f.__name__) for f in pictures.HEROES + pictures.FOES],
+        "rigs": [(character, f.__name__) for f in pictures.HEROES + pictures.FOES] + [(character, "princess")],
         "scenes": [(scenes.build, n) for n in scenes.SCENES],
         "fx": [(fx.build, n) for n in fx.EFFECTS],
         "things": [(things.build, "")],

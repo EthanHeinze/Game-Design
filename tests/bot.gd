@@ -8,6 +8,12 @@ static func play_fight(c: CombatState) -> void:
 	var guard := 0
 	while c.phase == CombatState.Phase.PLAYER_TURN and guard < 600:
 		guard += 1
+		if c.can_call_light():
+			var coming := 0
+			for u in c.living_party():
+				coming += incoming(c, u)
+			if coming >= 9:
+				c.call_light()
 		var best := -1
 		var best_score := 0.0
 		for i in c.hand.size():
@@ -134,7 +140,10 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 				if run.finds_item(room["type"]) and not run.item_choices().is_empty():
 					run.gain_item(run.item_choices()[0])
 				if bind_all:
-					run.bind_spirit(room["id"])
+					var echoes := []
+					for id in FoeLibrary.FOES[room["id"]]["echoes"]:
+						echoes.append({"id": id, "up": false})
+					run.bind_spirit(room["id"], best_card(echoes)["id"])
 				else:
 					run.release_spirit()
 					take_card(run, run.card_choices())
@@ -181,7 +190,7 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 	return {}
 
 
-## Puts someone from camp in the party, in place of anyone but Odile.
+## Puts someone from camp in the party, in place of anyone but Hazel.
 static func swap_in(run: RunState, id: String, seed_value: int) -> void:
 	var others := run.member_ids().filter(func(m): return m != RunState.TRAITOR)
 	run.swap(others[seed_value % others.size()], id)
@@ -210,6 +219,11 @@ static func hurt_fraction(run: RunState) -> float:
 
 
 static func take_card(run: RunState, choices: Array) -> void:
+	var best := best_card(choices)
+	run.add_card(best["id"], best["up"])
+
+
+static func best_card(choices: Array) -> Dictionary:
 	# Prefers damage and Block over cards it is too simple to use well.
 	var best: Dictionary = choices[0]
 	var best_value := -1.0
@@ -234,7 +248,7 @@ static func take_card(run: RunState, choices: Array) -> void:
 		if value > best_value:
 			best_value = value
 			best = c
-	run.add_card(best["id"], best["up"])
+	return best
 
 
 static func upgrade_something(run: RunState) -> void:

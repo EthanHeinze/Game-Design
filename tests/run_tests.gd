@@ -44,6 +44,8 @@ func _rules() -> void:
 	test_items()
 	test_camp()
 	test_meetings()
+	test_princess()
+	test_previews()
 	test_save()
 
 
@@ -212,10 +214,10 @@ func test_boss_phases() -> void:
 	c = new_combat("odile")
 	c.enemy.hp = 60
 	c.end_turn()
-	check(c.second_phase and c.current_intent()["name"] == "The Rite", "and Odile's")
+	check(c.second_phase and c.current_intent()["name"] == "The Spell", "and Hazel's")
 
 
-## However the player treats Odile, four people and a working deck reach the last fight.
+## However the player treats Hazel, four people and a working deck reach the last fight.
 func test_traitor() -> void:
 	print("traitor")
 	for kept in [true, false]:
@@ -230,7 +232,7 @@ func test_traitor() -> void:
 			run.leave_traitor()
 			check(run.member("warden")["hp"] == 1, "%s: parting heals nobody" % how)
 		run.traitor_turns()
-		check(run.member_ids() == ["warden", "striker", "hexer", "runesmith"], "%s: four in the last fight, Odile not among them" % how)
+		check(run.member_ids() == ["warden", "striker", "hexer", "runesmith"], "%s: four in the last fight, Hazel not among them" % how)
 		check(run.member("runesmith")["traits"].size() == 1, "%s: the newcomer has as many traits as she had" % how)
 		check(run.deck.slice(-4).all(func(card): return card["up"] == kept), "%s: a latecomer's cards are upgraded" % how)
 		check(run.members.all(func(m): return m["hp"] == m["max_hp"]), "%s: everyone is healed" % how)
@@ -342,7 +344,7 @@ func test_camp() -> void:
 	check(run.deck.any(func(card): return card["id"] == "flurry" and card["up"]), "swapping back returns every card")
 	run.swap("mender", "bard")
 	run.traitor_turns()
-	check(not run.traitor_is_here() and run.members.size() == 4 and not run.deck.any(func(card): return card.has("lesson")), "Odile can turn from camp too")
+	check(not run.traitor_is_here() and run.members.size() == 4 and not run.deck.any(func(card): return card.has("lesson")), "Hazel can turn from camp too")
 
 
 func test_meetings() -> void:
@@ -389,10 +391,10 @@ func test_told_events() -> void:
 ## Every fighter needs a jointed figure, a portrait and an attack style, and every effect a picture.
 func test_art() -> void:
 	print("art")
-	var ids := PartyLibrary.MEMBERS.keys() + FoeLibrary.FOES.keys()
+	var ids := PartyLibrary.MEMBERS.keys() + FoeLibrary.FOES.keys() + ["princess"]
 	var bad := PackedStringArray()
 	for id in ids:
-		if not ResourceLoader.exists("res://assets/rigs/%s.png" % id) or not ResourceLoader.exists("res://assets/portraits/%s.png" % id):
+		if not ResourceLoader.exists("res://assets/rigs/%s.png" % id) or (id != "princess" and not ResourceLoader.exists("res://assets/portraits/%s.png" % id)):
 			bad.append("%s: not painted" % id)
 			continue
 		var parts := []
@@ -413,9 +415,10 @@ func test_art() -> void:
 					bad.append("%s: %s moves a %s they haven't got" % [id, pose, part])
 		if not Poses.MANNER.has(id):
 			bad.append("%s: no way of standing still" % id)
-	for art in Story.EVENT_ART.values() + Story.INTRO_ART:
+	var intro := Story.INTRO.map(func(page): return page["art"]).filter(func(a): return not a in ["PARTY", "CHOICE"])
+	for art in Story.EVENT_ART.values() + intro:
 		var path: String = art.replace("people/", "rigs/")
-		if path != "" and not ResourceLoader.exists("res://assets/%s.png" % path):
+		if not ResourceLoader.exists("res://assets/%s.png" % path):
 			bad.append("no picture %s" % art)
 	for e in Story.ENDINGS.values():
 		if not Place.FINE.has(e["place"]) or not ResourceLoader.exists("res://assets/scenes/%s.webp" % e["place"]):
@@ -461,8 +464,13 @@ func test_content() -> void:
 				bad.append("missing trait %s" % t)
 	for id in FoeLibrary.FOES:
 		var f: Dictionary = FoeLibrary.FOES[id]
-		if not id in ["queen", "odile"] and not CardLibrary.CARDS.has(f["echo"]):
-			bad.append("%s: missing echo" % id)
+		if id in ["queen", "odile"]:
+			continue
+		if f["echoes"].size() != 3:
+			bad.append("%s: not three echoes" % id)
+		for echo in f["echoes"]:
+			if CardLibrary.CARDS.get(echo, {}).get("foe") != id:
+				bad.append("%s: no echo %s" % [id, echo])
 	for act in Story.ACTS.size():
 		if FoeLibrary.ids(act, "fight").size() < 2 or FoeLibrary.ids(act, "elite").is_empty() or FoeLibrary.ids(act, "boss").is_empty():
 			bad.append("act %d is short of foes" % act)
@@ -503,9 +511,11 @@ func test_run_flow() -> void:
 	run.finish_fight(c, "fight")
 	check(run.member("warden")["hp"] == 7 and run.member("striker")["hp"] == 8, "wounds carry over; the downed get up")
 	run.release_spirit()
-	check(run.released == 1 and run.member("warden")["hp"] == 10, "releasing heals a little")
+	check(run.released == 1 and run.member("warden")["hp"] == 12, "releasing heals a little")
 	run.bind_spirit("hound")
-	check(run.bound == 1 and run.deck[-1]["id"] == "echo_hound", "binding adds the echo")
+	check(run.bound == 1 and run.deck[-1]["id"] == "echo_hound", "binding adds an echo")
+	run.bind_spirit("hound", "echo_moon_howl")
+	check(run.bound == 2 and run.deck.pop_back()["id"] == "echo_moon_howl", "whichever of the three was chosen")
 	var choices := run.card_choices()
 	check(choices.size() == 3 and choices[0]["id"] != choices[1]["id"], "three different cards offered")
 	check(choices.all(func(x): return CardLibrary.CARDS[x["id"]]["owner"] in run.member_ids()), "only cards the party can use")
@@ -543,6 +553,85 @@ func test_events() -> void:
 			if run.members.any(func(m): return m["hp"] < 1) or run.silver < 0:
 				check(false, "%s / %s leaves a legal state" % [id, option["label"]])
 	check(options >= 18, "%d event options run" % options)
+
+
+func test_princess() -> void:
+	print("the princess")
+	var c := new_combat()
+	var held := c.hand.size()
+	var spent := c.energy
+	check(c.can_call_light() and c.call_light(), "she can be asked for help")
+	check(c.get_member("warden").block == 3 and c.hand.size() == held + 1 and c.energy == spent, "she shields everyone, draws a card and costs nothing")
+	check(not c.call_light(), "but only once a fight")
+	check(Princess.help(0, 6)[0]["amount"] == 6 and Princess.help(0, 99)[0]["amount"] == 3 + Princess.BRIGHTEST, "spirits set free make her brighter, up to a point")
+	c = RunState.new_run(1).make_combat("odile", 1)
+	c.start()
+	check(c.call_light() and c.get_member("striker").strength == 1 and c.energy == 4, "once she knows her name, everything she remembers works")
+
+
+## What the screen promises has to be what happens, whatever is going on.
+func test_previews() -> void:
+	print("previews")
+	var c := new_combat()
+	c.get_member("striker").strength = 3
+	c.enemy.exposed = 2
+	c.hand.append(CardLibrary.make("twin_cut"))
+	var p := c.preview_card(c.hand.size() - 1)
+	check(p["total"] == 20 and p["hits"] == [[10, 10]] and not p["kills"], "Strength and Exposed are counted")
+	check(CardDef.describe(c.hand[-1].effects, "Striker", false, p["hits"]) == "Deal ↑10 x2.", "and written on the card")
+	c.enemy.hp = 20
+	check(c.preview_card(c.hand.size() - 1)["kills"], "it says when a card would end the fight")
+	c = new_combat("executioner") # Measure: Exposes first, then hits for 9
+	var u := c.threatened_member()
+	check(c.intent_damage(u) == 13 and c.preview_turn()["party"][u.id]["hit"] == 13, "a move that Exposes first and then hits")
+	var wrong := []
+	for s in 60:
+		var run := RunState.new_run(s)
+		for id in [["hexer", "bard"], ["duelist", "keeper"], ["runesmith", "sexton"]][s % 3]:
+			run.recruit(id)
+		run.swap("striker", run.camp[0]["id"])
+		for m in run.members:
+			m["traits"] = PartyLibrary.MEMBERS[m["id"]]["traits"].slice(0, 2)
+			m["items"] = PartyLibrary.MEMBERS[m["id"]]["items"]
+			for card in CardLibrary.reward_pool([m["id"]], false):
+				run.add_card(card)
+		var foes := FoeLibrary.FOES.keys()
+		wrong.append_array(_fight_as_shown(run.make_combat(foes[s % foes.size()], s)))
+	check(wrong.is_empty(), "sixty fights went exactly as shown %s" % [wrong.slice(0, 5)])
+
+
+## Plays everything it can for a few turns, and returns whatever didn't go as the previews said.
+func _fight_as_shown(c: CombatState) -> Array:
+	var wrong := []
+	var dealt := [0]
+	var lost := {}
+	c.start()
+	c.happened.connect(func(e):
+		if e["type"] in ["strike", "bite"]:
+			dealt[0] += e["lost"] + e["blocked"]
+		elif e["type"] == "hit":
+			lost[e["target"]] = lost.get(e["target"], 0) + e["lost"])
+	for turn in 6:
+		var i := c.hand.size() - 1
+		while i >= 0 and c.phase == CombatState.Phase.PLAYER_TURN:
+			if i < c.hand.size() and c.can_play(i):
+				var said := c.preview_card(i)
+				var card := c.hand[i]
+				dealt[0] = 0
+				c.play_card(i)
+				var won := c.phase == CombatState.Phase.WON
+				if won != said["kills"] or (not won and dealt[0] != said["total"]):
+					wrong.append("%s: said %s, did %d" % [card.id, said, dealt[0]])
+			i -= 1
+		if c.phase != CombatState.Phase.PLAYER_TURN:
+			break
+		var coming: Dictionary = c.preview_turn()["party"]
+		lost.clear()
+		c.end_turn()
+		for id in coming:
+			if coming[id]["lost"] != lost.get(id, 0):
+				wrong.append("%s: %s was to lose %d, lost %d" % [c.enemy.id, id, coming[id]["lost"], lost.get(id, 0)])
+	return wrong
 
 
 func test_save() -> void:
@@ -586,7 +675,7 @@ func balance_sim(parts: Array) -> void:
 				wins += 1
 			else:
 				deaths[r["foe"]] = deaths.get(r["foe"], 0) + 1
-		print("balance sim, %s every spirit, Odile %s: %d%% of %d runs won, last fight won %d%% of %d times, %.1f fights a run, %.1f turns a fight" % [
+		print("balance sim, %s every spirit, Hazel %s: %d%% of %d runs won, last fight won %d%% of %d times, %.1f fights a run, %.1f turns a fight" % [
 			"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
 			100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
 			float(fights) / SIM_RUNS, float(turns) / fights])

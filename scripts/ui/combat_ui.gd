@@ -38,6 +38,13 @@ var _shown := {}
 var _plates := {}
 ## True from End Turn until the enemy has finished acting on screen.
 var _enemy_acting := false
+## What happens if the turn ends now, from CombatState.preview_turn(). {} while the enemy is acting.
+var _forecast := {}
+## Damage of the card under the pointer, shown on the enemy's bar.
+var _aimed_damage := 0
+var _intent_sum: Label
+var _princess: Actor
+var _ask: Button
 
 
 func start(p_combat: CombatState) -> void:
@@ -74,6 +81,7 @@ func _build_layout() -> void:
 	_party_box = Kit.hbox(12)
 	_party_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	field.add_child(_party_box)
+	field.add_child(_build_princess())
 	for u in combat.party:
 		_shown[u.id] = u.copy()
 		_party_box.add_child(_build_plate(u))
@@ -129,6 +137,7 @@ func _build_layout() -> void:
 	for id in _plates:
 		actors[id] = _plates[id]["actor"]
 	_animator.setup(actors, _enemy_actor, combat.enemy.id, field)
+	_animator.princess = _princess
 	_animator.units_changed.connect(func(units):
 		_shown = units
 		_refresh_units())
@@ -156,6 +165,8 @@ func _build_enemy() -> Control:
 	_intent_label = Kit.prose("", 19, 296, Kit.TEXT, true)
 	_intent_label.add_theme_constant_override("line_spacing", 0)
 	iv.add_child(_intent_label)
+	_intent_sum = Kit.prose("", 15, 296, Kit.DIM, true)
+	iv.add_child(_intent_sum)
 
 	var headroom := Control.new()
 	headroom.custom_minimum_size.y = 24
@@ -171,18 +182,23 @@ func _build_enemy() -> Control:
 	inner.add_child(_enemy_name)
 	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
 	inner.add_child(_enemy_bar)
-	_enemy_status = Kit.label(" ", 18, Kit.BLUE, true)
+	_enemy_status = Kit.prose(" ", 17, 290, Kit.BLUE, true)
+	_enemy_status.add_theme_constant_override("line_spacing", -4)
 	inner.add_child(_enemy_status)
 	return v
 
 
 func _build_plate(u: Unit) -> Control:
-	var v := Kit.vbox(26) # keeps the marker clear of tall hats
+	var v := Kit.vbox(24) # keeps the marker clear of tall hats
 	v.custom_minimum_size = Vector2(150, 0)
 	v.size_flags_vertical = Control.SIZE_SHRINK_END
-	var marker := Kit.painted(" ", 20, Kit.CORAL)
-	marker.z_index = 10 # stays readable over feathers
-	v.add_child(marker)
+	var warning := Kit.vbox(-6)
+	warning.z_index = 10 # stays readable over feathers
+	v.add_child(warning)
+	var marker := Kit.painted(" ", 28, Kit.CORAL)
+	warning.add_child(marker)
+	var sum := Kit.painted(" ", 15, Kit.CREAM)
+	warning.add_child(sum)
 	# The whole of them can be clicked, from hat to plate.
 	var whole := Kit.vbox(9)
 	whole.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -215,21 +231,59 @@ func _build_plate(u: Unit) -> Control:
 	for id in u.items:
 		icons[id] = Kit.item_icon(id, 30)
 		row.add_child(icons[id])
-	_plates[u.id] = {"items": icons, "marker": marker, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	_plates[u.id] = {"items": icons, "marker": marker, "sum": sum, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	return v
+
+
+## The princess floats beside the party. She can't be hurt, and once a fight she can be asked for help.
+func _build_princess() -> Control:
+	var v := Kit.vbox(6)
+	v.custom_minimum_size = Vector2(150, 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	_princess = Actor.new().setup("princess", 4)
+	v.add_child(_princess)
+	var stage := combat.light_stage
+	var p := Kit.panel(Kit.PAPER, 7)
+	v.add_child(p)
+	var inner := Kit.vbox(2)
+	p.add_child(inner)
+	inner.add_child(Kit.label(Princess.STAGES[stage]["name"], 17, Kit.GOLD, true))
+	var words := Kit.prose(CardDef.describe(combat.light, "", false), 14, 130, Kit.TEXT, true)
+	words.add_theme_constant_override("line_spacing", -4)
+	inner.add_child(words)
+	_ask = Kit.button("Ask for help", _on_ask, 132, "confirm")
+	_ask.custom_minimum_size.y = 36
+	_ask.add_theme_font_size_override("font_size", 16)
+	_ask.tooltip_text = "Once in every fight. It costs no Energy."
+	inner.add_child(_ask)
 	return v
 
 
 func _refresh_plate(u: Unit) -> void:
 	var p: Dictionary = _plates[u.id]
 	var shown: Unit = _shown[u.id]
-	var live := combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting
-	var attack := combat.intent_attack()
-	var in_danger: bool = live and u.is_alive() and not attack.is_empty() \
-		and (attack["target"] == "all" or u == combat.threatened_member())
 	var choosing := _selected >= 0 and u.is_alive()
-
-	p["marker"].text = "Choose" if choosing else ("Incoming %d" % combat.intent_damage(u) if in_danger else " ")
-	p["marker"].add_theme_color_override("font_color", Kit.SUNNY if choosing else Kit.CORAL)
+	var coming: Dictionary = _forecast["party"][u.id] if not _forecast.is_empty() and u.is_alive() else {"hit": 0, "blocked": 0, "lost": 0}
+	var say := " "
+	var sum := " "
+	var color := Kit.CORAL
+	if coming["hit"] > 0:
+		say = "−%d HP" % coming["lost"]
+		sum = "hit for %d" % coming["hit"]
+		if coming["blocked"] > 0:
+			sum += ", %d blocked" % coming["blocked"]
+		if coming["lost"] == 0:
+			say = "Safe"
+			color = Kit.SKY
+		elif coming["lost"] >= u.hp:
+			say = "Will fall!"
+	if choosing:
+		say = "Choose"
+		color = Kit.SUNNY
+	p["marker"].text = say
+	p["marker"].add_theme_color_override("font_color", color)
+	p["sum"].text = sum
+	Kit.warn_hp(p["bar"], shown.hp, coming["lost"])
 	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER, 8))
 	p["whole"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
 	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
@@ -238,25 +292,29 @@ func _refresh_plate(u: Unit) -> void:
 	p["status"].text = _status_text(shown)
 
 
-func _status_text(u: Unit) -> String:
+## Whoever has the room gets told what each word is worth.
+func _status_text(u: Unit, spelt_out := false) -> String:
 	var bits := PackedStringArray()
 	if u.block > 0:
 		bits.append("Block %d" % u.block)
 	if u.taunting:
 		bits.append("Taunt")
 	if u.strength > 0:
-		bits.append("Strength %d" % u.strength)
+		bits.append("Strength +%d" % u.strength + (" to every hit" if spelt_out else ""))
 	if u.riposte > 0:
-		bits.append("Riposte %d" % u.riposte)
+		bits.append("Counter %d" % u.riposte)
 	if u.companion > 0:
 		bits.append("Biscuit %d" % u.companion)
 	if u.burn > 0:
 		bits.append("Burn %d" % u.burn)
 	if u.exposed > 0:
-		bits.append("Exposed %d" % u.exposed)
+		bits.append("Exposed %d" % u.exposed + (" (takes +50%)" if spelt_out else ""))
 	if u.weakened > 0:
-		bits.append("Weakened %d" % u.weakened)
-	return "  ".join(bits) if not bits.is_empty() else " "
+		bits.append("Weakened %d" % u.weakened + (" (deals −25%)" if spelt_out else ""))
+	# A line may break between two of them, never inside one.
+	for i in bits.size():
+		bits[i] = bits[i].replace(" ", "\u00a0")
+	return ("   " if spelt_out else "  ").join(bits) if not bits.is_empty() else " "
 
 
 func _trait_text(u: Unit) -> String:
@@ -295,8 +353,16 @@ func _on_synced(what: String) -> void:
 func _refresh_units() -> void:
 	var e: Unit = _shown[combat.enemy.id]
 	Kit.set_hp(_enemy_bar, e.hp)
-	_enemy_status.text = _status_text(e)
+	_enemy_status.text = _status_text(e, true)
+	_forecast = {}
+	if combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting:
+		_forecast = combat.preview_turn()
+		if _forecast["enemy"] > 0:
+			_enemy_status.text = ("%s   " % _enemy_status.text).lstrip(" ") + "Loses %d HP when you end the turn" % _forecast["enemy"]
+	_warn_enemy()
 	if not _enemy_acting:
+		_intent_sum.text = _intent_working()
+		_intent_sum.visible = _intent_sum.text != ""
 		_intent_name.text = "Next: %s" % combat.current_intent()["name"]
 		_intent_name.add_theme_color_override("font_color", Kit.GOLD)
 		_intent_label.text = _intent_text()
@@ -319,6 +385,9 @@ func _refresh_controls() -> void:
 	if _selected >= 0:
 		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
 		_piles_label.add_theme_color_override("font_color", Kit.SUNNY)
+	_ask.disabled = _enemy_acting or not combat.can_call_light()
+	_ask.text = "Resting" if combat.light_used else "Ask for help"
+	_princess.modulate.a = 0.55 if combat.light_used else 1.0
 	_end_turn_button.disabled = _enemy_acting or combat.phase != CombatState.Phase.PLAYER_TURN
 
 
@@ -330,12 +399,16 @@ func _refresh_hand() -> void:
 	for i in combat.hand.size():
 		var card := combat.hand[i]
 		var reason := combat.why_unplayable(i)
+		var now := combat.preview_card(i) if combat.phase == CombatState.Phase.PLAYER_TURN else {"total": 0, "kills": false, "hits": []}
 		if _views.has(card):
 			_views[card].update_state(card, reason, combat.relay_ready(card), i == _selected)
+			_views[card].show_damage(card, now)
 			continue
 		var view := CardView.new().setup(card, reason, combat.relay_ready(card))
 		view.size = view.custom_minimum_size
+		view.show_damage(card, now)
 		view.picked.connect(_on_view_picked.bind(card))
+		view.pointed.connect(_on_view_pointed.bind(card))
 		_views[card] = view
 		_hand_box.add_child(view)
 		fresh.append(view)
@@ -432,8 +505,8 @@ func _intent_text() -> String:
 			who = aimed.display_name if aimed else "someone"
 		match act["type"]:
 			"attack":
-				var dmg := combat.enemy.attack_value(n, aimed if act["target"] == "single" else null)
 				var times := int(act.get("times", 1))
+				var dmg: int = combat.intent_damage(aimed) / times if act["target"] == "single" and aimed else combat.enemy.attack_value(n, null)
 				bits.append("%d%s to %s" % [dmg, " x%d" % times if times > 1 else "", who])
 			"strength": bits.append("+%d Strength" % n)
 			"block": bits.append("%d Block" % n)
@@ -444,9 +517,45 @@ func _intent_text() -> String:
 	return ", ".join(bits)
 
 
+## How the enemy's number came about, if anything has changed it: "9, +4 Strength, +50% Exposed".
+func _intent_working() -> String:
+	var act := combat.intent_attack()
+	if act.is_empty():
+		return ""
+	var bits := PackedStringArray()
+	if combat.enemy.strength > 0:
+		bits.append("+%d Strength" % combat.enemy.strength)
+	if combat.enemy.weakened > 0:
+		bits.append("−25% Weakened")
+	var aimed := combat.threatened_member()
+	if act["target"] == "single" and aimed != null and combat.intent_damage(aimed) != combat.enemy.attack_value(act["amount"], null) * int(act.get("times", 1)):
+		bits.append("+50% Exposed")
+	return "" if bits.is_empty() else "(%d, %s)" % [act["amount"], ", ".join(bits)]
+
+
+## The enemy's bar shows what the card under the pointer would take, or else what ending the turn would.
+func _warn_enemy() -> void:
+	Kit.warn_hp(_enemy_bar, _shown[combat.enemy.id].hp, _aimed_damage if _aimed_damage > 0 else _forecast.get("enemy", 0))
+
+
 # ------------------------------------------------------------------ events
 
+func _on_view_pointed(on: bool, card: CardDef) -> void:
+	_aimed_damage = 0
+	var index := combat.hand.find(card)
+	if on and index >= 0 and combat.phase == CombatState.Phase.PLAYER_TURN and not Sfx.on_touch():
+		_aimed_damage = maxi(combat.preview_card(index)["total"] - combat.enemy.block, 0)
+	_warn_enemy()
+
+
+func _on_ask() -> void:
+	if not _enemy_acting:
+		_selected = -1
+		combat.call_light()
+
+
 func _on_view_picked(card: CardDef) -> void:
+	_aimed_damage = 0
 	_on_card_picked(combat.hand.find(card))
 
 

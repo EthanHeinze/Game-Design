@@ -1,9 +1,9 @@
 # The Hollowing (working title)
 
-An original party deckbuilding roguelike. A grieving queen is erasing her kingdom's memory; lead the
-few who still remember across three acts to stop her. Everyone in the party shares one deck, and
+An original party deckbuilding roguelike. A grieving queen is forgetting her kingdom, starting
+with her own daughter. Lead the few who still remember across three acts and take the lost princess home. Everyone in the party shares one deck, and
 you can meet more heroes on the road and swap them in. After each fight, release the spirit you beat
-or bind it and use its power: that choice builds your deck and decides the ending.
+or bind it and keep one of its cards: that choice builds your deck and decides the ending.
 
 ![Combat screen](docs/combat-screen.png)
 ![Campaign map](docs/map-screen.png)

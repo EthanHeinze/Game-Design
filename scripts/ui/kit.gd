@@ -176,7 +176,7 @@ static func illustration(path: String, tall: float) -> Control:
 	if not path.begins_with("people/"):
 		return picture(path, tall * 0.7)
 	var id := path.trim_prefix("people/")
-	var hero := PartyLibrary.MEMBERS.has(id)
+	var hero := not FoeLibrary.FOES.has(id)
 	var a := Actor.new().setup(id, tall / (42.0 if hero else 52.0)).indoors()
 	return a if hero else a.face_other_way()
 
@@ -210,6 +210,18 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 	bar.add_theme_stylebox_override("fill", fg)
 	bar.max_value = max_hp
 	bar.value = hp
+	# The part about to be lost: see warn_hp().
+	var loss := Panel.new()
+	var chunk := StyleBoxFlat.new()
+	chunk.bg_color = Color(1.0, 0.93, 0.80)
+	chunk.set_corner_radius_all(6)
+	loss.add_theme_stylebox_override("panel", chunk)
+	loss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loss.offset_top = 4
+	loss.offset_bottom = -4
+	loss.anchor_bottom = 1.0
+	loss.visible = false
+	bar.add_child(loss)
 	var l := outlined(label("%d / %d" % [hp, max_hp], 19, Color.WHITE, true), 7)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -222,12 +234,32 @@ static func set_hp(bar: ProgressBar, hp: int) -> void:
 	if bar.get_meta("hp", int(bar.value)) == hp:
 		return # already there, or on its way
 	bar.set_meta("hp", hp)
-	bar.get_child(0).text = "%d / %d" % [hp, int(bar.max_value)]
+	bar.get_child(1).text = "%d / %d" % [hp, int(bar.max_value)]
 	bar.step = 0.01 # so it slides instead of ticking
 	if bar.is_inside_tree():
 		bar.create_tween().tween_property(bar, "value", hp, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		bar.value = hp
+
+
+## Makes the last `loss` of the HP on a bar blink, because it is about to go.
+static func warn_hp(bar: ProgressBar, hp: int, loss: int) -> void:
+	var chunk: Panel = bar.get_child(0)
+	if bar.has_meta("blink"):
+		bar.get_meta("blink").kill()
+		bar.remove_meta("blink")
+	chunk.visible = loss > 0 and hp > 0
+	if not chunk.visible:
+		return
+	chunk.anchor_left = maxf(hp - loss, 0.0) / bar.max_value
+	chunk.anchor_right = hp / bar.max_value
+	chunk.offset_left = 3 if loss >= hp else 0
+	chunk.offset_right = -3 if hp >= bar.max_value else 0
+	chunk.modulate.a = 0.85
+	var tw := chunk.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	tw.tween_property(chunk, "modulate:a", 0.25, 0.5)
+	tw.tween_property(chunk, "modulate:a", 0.85, 0.5)
+	bar.set_meta("blink", tw)
 
 
 ## Counts a label's number up or down. `text` holds one %d.

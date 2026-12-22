@@ -8,7 +8,7 @@ const COLUMNS := 6 # five choices, then the boss
 const LANES := 3
 const REST_HEAL := 0.35
 const DOWNED_RECOVERY := 0.3
-const RELEASE_HEAL := 3
+const RELEASE_HEAL := 5
 const FINAL_HP_PER_SPIRIT := 8
 const FINAL_HP_MIN := 190
 const QUEEN_HP_MIN := 60
@@ -106,23 +106,23 @@ func recruits_available() -> Array:
 	return PartyLibrary.RECRUITS.filter(func(id): return hero(id).is_empty())
 
 
-## The recruit nobody picked. They take Odile's place, whenever that comes.
+## The recruit nobody picked. They take Hazel's place, whenever that comes.
 func stand_in() -> String:
 	return recruits_available()[0]
 
 
-## Whether Odile is still travelling with the party, at camp or not.
+## Whether Hazel is still travelling with the party, at camp or not.
 func traitor_is_here() -> bool:
 	return not hero(TRAITOR).is_empty()
 
 
-## Before act 3: the party leaves Odile behind, and her cards go with her.
+## Before act 3: the party leaves Hazel behind, and her cards go with her.
 func leave_traitor() -> void:
 	deck = deck.filter(func(c): return CardLibrary.CARDS[c["id"]]["owner"] != TRAITOR)
 	_replace_traitor(false)
 
 
-## Before the last fight: Odile turns on the party. If she was in it, what she taught them
+## Before the last fight: Hazel turns on the party. If she was in it, what she taught them
 ## stays, so a player who built around her isn't left with a broken deck.
 func traitor_turns() -> void:
 	if not member(TRAITOR).is_empty():
@@ -135,7 +135,7 @@ func traitor_turns() -> void:
 	heal_all(999)
 
 
-## Whoever steps in has grown as much as Odile had, so no trait or item is wasted. Someone who
+## Whoever steps in has grown as much as Hazel had, so no trait or item is wasted. Someone who
 ## joins `late` has been on the road alone since act 2, and brings better cards for it.
 func _replace_traitor(late: bool) -> void:
 	var gone := hero(TRAITOR)
@@ -374,6 +374,8 @@ func make_combat(foe_id: String, seed_value: int = -1) -> CombatState:
 		foe["hp"] = final_max_hp()
 	var combat := CombatState.new()
 	combat.setup(party, cards, foe, seed_value)
+	combat.light_stage = light_stage(foe_id == "odile")
+	combat.light = Princess.help(combat.light_stage, released)
 	return combat
 
 
@@ -398,9 +400,15 @@ func release_spirit() -> void:
 	heal_all(RELEASE_HEAL)
 
 
-func bind_spirit(foe_id: String) -> void:
+## `echo` is the card to keep: one of the three in the foe's "echoes".
+func bind_spirit(foe_id: String, echo := "") -> void:
 	bound += 1
-	add_card(FoeLibrary.FOES[foe_id]["echo"])
+	add_card(echo if echo != "" else FoeLibrary.FOES[foe_id]["echoes"][0])
+
+
+## What the princess has remembered so far. Her name comes back to her just before the `last` fight.
+func light_stage(last := false) -> int:
+	return Princess.STAGES.size() - 1 if last else act
 
 
 func ending() -> String:

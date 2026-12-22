@@ -35,17 +35,20 @@ Each one is a full painting that Ethan made in Gemini (`tools/paint/pictures/<id
 
 - **Party (facing right, about 150 units tall).** Personality comes from the story:
   - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, dented oak shield.
-  - *Kestrel, Striker:* on their toes and smiling, hawk-beak hood, stolen feather, long scarf.
-  - *Odile, Mender:* bent and clever, round glasses, untidy bun with a pen in it, a notebook on her belt.
-  - *Vesper, Hexer:* scowl, crooked hat, a diary that never quite stops burning.
-  - *Toma, Runesmith:* big, bald and kind, goggles up, a child's drawing in his apron pocket.
-  - *Linnet, Bard:* small and loud, pink coat, too many ribbons, a cracked lute.
-  - *Ansel, Duelist:* perfect coat and posture, thin moustache, one glove.
+  - *Robin, Striker:* on their toes and smiling, hawk-beak hood, stolen feather, long scarf.
+  - *Hazel, Mender:* bent and clever, round glasses, untidy bun with a pen in it, a notebook on her belt.
+  - *Ember, Hexer:* scowl, crooked hat, a diary that never quite stops burning.
+  - *Barnaby, Runesmith:* big, bald and kind, goggles up, a child's drawing in his apron pocket.
+  - *Melody, Bard:* small and loud, pink coat, too many ribbons, a cracked lute.
+  - *Jasper, Duelist:* perfect coat and posture, thin moustache, one glove.
   - *Hob, Keeper:* white whiskers and a leaf in his hat, with Biscuit the badger.
-  - *Morrow, Sexton:* muddy, flat hat, long grey plait, a spade and a lantern.
+  - *Willow, Gravedigger:* muddy, flat hat, long grey plait, a spade and a lantern.
+- **The princess** (`tools/paint/princess.py`) is made from two of the paintings, all in gold light: her
+  mother's dress cut down to a child's size, a crown that is too big for her, and the bard's painted head.
+  A painting of her own would be better: see "Repainting".
 - **Foes (facing left, about 240 units tall).** Every hollowed foe has the same violet glow where a person
   used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's wagging tail,
-  the bird nesting on the Colossus. Keep both for any new one. *Odile* as the last boss is the exception:
+  the bird nesting on the Stone Giant. Keep both for any new one. *Hazel* as the last boss is the exception:
   she isn't hollowed. She keeps her bun, pen and kind smile, but she floats, and her notebook has come apart.
 
 How a painting becomes a figure (`cutout.py` does the cutting):
@@ -69,6 +72,10 @@ how they join (`.json`). `Rig` draws them as one bendy figure.
 - Every joint is a spring chasing its pose, so moves overshoot and settle, and can be interrupted at any
   moment without a jump. How fast and how loose is `PACE` in `actor.gd`: windups gather, blows snap.
 - Capes, hair, scarves and ribbons (parts marked `sway`) are dragged behind the body and moved by the wind.
+- Jumps go through `Actor.jump()`: crouch, stretch on the way up, a real arc, then a squash and a puff of
+  dust. Never slide a figure upwards with a plain tween.
+- The scarecrow's crow is its own little figure with painted wings. It looks about, hops twice, flies
+  to the other arm, and takes off when the scarecrow is hit.
 - Running is worked out from how fast the figure is travelling, so any lunge has footsteps.
 
 `CombatState` resolves a card at once and reports each blow (`happened`). `BattleAnimator` queues those
@@ -90,7 +97,7 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 - Effects (`fx.py`) come from sheets of nine painted frames in `pictures/sheets/`. A blend goes between each two,
   and `BattleAnimator` plays them at 36 a second. Light painted on black becomes see-through light.
 - Some are made from others: the slash is flipped and dyed for foes, and the debuff is the dark burst closing in.
-- Toma's mark is our own spiral. The painted sheet and hammer had a real rune on them, so it is painted over.
+- Barnaby's mark is our own spiral. The painted sheet and hammer had a real rune on them, so it is painted over.
   Don't bring real runes back.
 - The 27 passive items are cut from three sheets in `things.py`.
 

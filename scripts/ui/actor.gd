@@ -45,12 +45,18 @@ var _look_at := 0.0
 var _squash := Vector2.ONE
 var _squash_speed := Vector2.ZERO
 var _spell: Tween
+# In the middle of a jump(): how far down in the knees, how far off the ground, and which way it's going.
+var _crouch := 0.0
+var _air := 0.0
+var _rising := 0.0
+var _rest_shape := Vector2.ONE # what the squash springs back to
+var _halo: TextureRect
 
 
 ## `scale_factor` 4 makes a hero about 150 pixels tall and a foe about 190.
 func setup(p_id: String, scale_factor: float) -> Actor:
 	id = p_id
-	is_foe = not PartyLibrary.MEMBERS.has(id)
+	is_foe = FoeLibrary.FOES.has(id)
 	_unit = scale_factor * (0.2 if is_foe else 0.25)
 	custom_minimum_size = Vector2(48, 48) * scale_factor if is_foe else Vector2(32, 36) * scale_factor
 	size = custom_minimum_size
@@ -64,6 +70,8 @@ func setup(p_id: String, scale_factor: float) -> Actor:
 	_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shadow.size = Vector2(190, 40) * _unit if is_foe else Vector2(112, 26) * _unit
 	add_child(_shadow)
+	if id == "princess":
+		_add_halo()
 
 	_group = CanvasGroup.new()
 	_group.fit_margin = 14.0
@@ -120,11 +128,15 @@ func _process(delta: float) -> void:
 	var f: Array = FACES[pose]
 	_rig.face["eyes"] = "shut" if f[0] == "open" and _blink_at < 0.0 else f[0]
 	_rig.face["mouth"] = f[1]
-	_rig.overlay(Poses.living(id, _time, _calm, _run, _stride, _look))
+	var life := Poses.living(id, _time, _calm, _run, _stride, _look)
+	if _crouch > 0.01 or _air > 0.01:
+		Poses.jumping(id, life, _crouch, _air, _rising)
+	_rig.face["crow"] = "fly" if life.has("flying") else "perch"
+	_rig.overlay(life)
 	_rig.advance(delta)
 
 	# The whole body gives a little, like something with weight, and springs back.
-	_squash_speed += ((Vector2.ONE - _squash) * 420.0 - _squash_speed * 17.0) * minf(delta, 0.033)
+	_squash_speed += ((_rest_shape - _squash) * 420.0 - _squash_speed * 17.0) * minf(delta, 0.033)
 	_squash += _squash_speed * minf(delta, 0.033)
 	_arrange()
 
@@ -134,6 +146,10 @@ func _arrange() -> void:
 	_group.position = feet + _at
 	_group.scale = Vector2(_unit * signf(_group.scale.x), _unit) * _squash
 	var high := clampf(_lift / 90.0, 0.0, 1.0) + (0.25 if Poses.FLOATS.has(id) else 0.0)
+	if _halo != null:
+		_halo.position = feet + _at - Vector2(0, 52 * _unit) - _halo.size / 2
+		_halo.scale = Vector2.ONE * (1.0 + 0.06 * sin(_time * 2.3))
+		_shadow.visible = false # nothing that shines has one
 	_shadow.pivot_offset = _shadow.size / 2
 	_shadow.scale = Vector2.ONE * (1.0 - 0.35 * high)
 	_shadow.position = feet + Vector2(_at.x, _at.y + _lift) - _shadow.size / 2 + Vector2(6, 0) * _unit
@@ -196,17 +212,83 @@ func set_lunge(v: Vector2, lift := 0.0) -> void:
 	_lift = lift
 
 
-## Moves to `to` (relative to home), hopping `arc` pixels high on the way.
-func travel(to: Vector2, time: float, arc := 0.0) -> Tween:
+## Moves to `to` (relative to home) along the ground.
+func travel(to: Vector2, time: float) -> Tween:
 	var from := lunge()
 	var tw := create_tween()
-	tw.tween_method(func(t: float):
-		var up := sin(t * PI) * arc
-		set_lunge(from.lerp(to, t) - Vector2(0, up), up), 0.0, 1.0, time) \
-		.set_trans(Tween.TRANS_SINE if arc > 0.0 else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if arc == 0.0 else Tween.EASE_IN_OUT)
-	if arc > 20.0:
-		tw.tween_callback(stretch.bind(Vector2(1.10, 0.90))) # lands with some weight
+	tw.tween_method(func(t: float): set_lunge(from.lerp(to, t)), 0.0, 1.0, time) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return tw
+
+
+## A jump with some spring in it: down in the knees, off the ground in one push, over the top, and a landing
+## that is felt. `time` is all of it. The tween ends as the feet touch down.
+func jump(to: Vector2, time: float, height: float) -> Tween:
+	var from := lunge()
+	var down := clampf(time * 0.26, 0.05, 0.12)
+	var tw := create_tween()
+	_rest_shape = Vector2(1.09, 0.88)
+	tw.tween_method(func(t: float): _crouch = t, 0.0, 1.0, down).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		stretch(Vector2(0.90, 1.13))
+		_rest_shape = Vector2(0.97, 1.04)
+		puff(0.6))
+	tw.tween_method(func(t: float):
+		# Real falling: fast off the ground, slow at the top, fast into the landing.
+		var up := 4.0 * t * (1.0 - t) * height
+		_rising = 1.0 - 2.0 * t
+		_air = minf(1.0, minf(t, 1.0 - t) * 7.0) * clampf(height / 40.0, 0.35, 1.0)
+		_crouch = maxf(0.0, 1.0 - t * 6.0)
+		set_lunge(from.lerp(to, t) - Vector2(0, up), up), 0.0, 1.0, maxf(time - down, 0.08))
+	tw.tween_callback(func():
+		_air = 0.0
+		_rest_shape = Vector2.ONE
+		stretch(Vector2(1.16, 0.82) if height > 40.0 else Vector2(1.10, 0.90))
+		puff(1.0 if height > 40.0 else 0.5)
+		create_tween().tween_method(func(t: float): _crouch = t, 0.7, 0.0, 0.16))
+	return tw
+
+
+## Dust from under the feet.
+func puff(amount: float) -> void:
+	var p := CPUParticles2D.new()
+	p.texture = GLOW
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = int(5 + 7 * amount)
+	p.lifetime = 0.45
+	p.position = Vector2(size.x / 2, size.y - 2) + Vector2(_at.x, _at.y + _lift)
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(size.x * 0.22, 2)
+	p.direction = Vector2(0, -1)
+	p.spread = 82.0
+	p.gravity = Vector2(0, -20)
+	p.initial_velocity_min = 25.0
+	p.initial_velocity_max = 95.0 * (0.5 + 0.5 * amount)
+	p.damping_min = 120.0
+	p.damping_max = 180.0
+	p.scale_amount_min = 0.10
+	p.scale_amount_max = 0.26 * (0.6 + 0.4 * amount)
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(0.93, 0.86, 0.72, 0.62), Color(0.93, 0.88, 0.78, 0.0)])
+	p.color_ramp = fade
+	add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## The princess is a light as much as a girl.
+func _add_halo() -> void:
+	_halo = TextureRect.new()
+	_halo.texture = GLOW
+	_halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_halo.size = Vector2.ONE * 230 * _unit
+	_halo.pivot_offset = _halo.size / 2
+	_halo.modulate = Color(1.0, 0.80, 0.42, 0.55)
+	_halo.material = CanvasItemMaterial.new()
+	_halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	add_child(_halo)
 
 
 ## Takes a hit: a flash, knocked back, then settles.

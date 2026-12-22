@@ -558,11 +558,11 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	options.add_child(release)
 	var glow := "She shines brighter: +1 Block when she helps." if (run.released + 1) % Princess.SPIRITS_PER_BLOCK == 0 and Princess.brightness(run.released) < Princess.BRIGHTEST \
 		else "She shines a little brighter."
-	release.add_child(Kit.choice("Release", "The spirit goes free. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
+	release.add_child(Kit.choice("Release", "The light goes home to rest. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
 		_choose("release"), 400, true, "release"))
 	var bind := Kit.vbox(6)
 	options.add_child(bind)
-	bind.add_child(Kit.painted("Or Bind it, and keep one of its Echoes.\nAnybody can play an Echo, but the last fight will be harder.", 19, Kit.SUNNY))
+	bind.add_child(Kit.painted("Or Bind it, and put it back to work as an Echo.\nAnybody can play an Echo, but the last fight will be harder.", 19, Kit.SUNNY))
 	var echoes := Kit.hbox(16, true)
 	bind.add_child(echoes)
 	for id in foe["echoes"]:
@@ -946,7 +946,11 @@ func _show_party() -> void:
 	scroll.add_child(grid)
 	var her := Kit.hbox(14, true)
 	her.add_child(Actor.new().setup("princess", 2.8))
-	her.add_child(Kit.painted("%s. Once in every fight: %s" % [Princess.STAGES[run.light_stage()]["name"], Princess.describe(run.light_stage(), run.released)], 19, Kit.SUNNY, false))
+	var words := Kit.vbox(6)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	her.add_child(words)
+	words.add_child(Kit.painted("%s. Once in every fight: %s" % [Princess.STAGES[run.light_stage()]["name"], Princess.describe(run.light_stage(), run.released)], 19, Kit.SUNNY, false))
+	words.add_child(Kit.prose("The story so far: %s" % Story.SO_FAR[run.act], 17, 860, Color(0.96, 0.92, 0.84)))
 	v.add_child(her)
 	v.move_child(her, 1)
 	for m in run.members + run.camp:

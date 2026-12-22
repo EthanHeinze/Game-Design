@@ -6,11 +6,39 @@ Everything marked **GUESS** was picked to get something playable. It's here to b
 
 ## Why we are fighting
 
-This is what the player is told at the start. Queen Eleanor lost her daughter and asked for a spell to
-take the grief away. The spell feeds on memory. It ate every memory of the princess first and then went
-on to everybody else, so the kingdom of Rosemere is full of people with nobody inside. One light
-slips away and remembers the shape of her, and that is all that is left of the princess. She knocks at the
-door of the last three people who remember, and they promise to take her home to her mother. Each has a stake in it:
+The rule behind everything: **a person's light is their love, and grief is the same light once somebody has
+gone.** No spell can take one and leave the other.
+
+1. Princess Marigold falls ill. Queen Eleanor keeps working and keeps telling her "soon", sure there will be
+   time. Marigold dies while her mother is at her desk.
+2. The Queen never wants to forget her. She only asks Hazel to make the blame stop.
+3. The spell whispers "keep busy, and it won't hurt". People bury themselves in work until their lights go
+   out, and their bodies carry on with the job. They are the Hollowed.
+4. The dead live on in other people's lights. As those go out, Marigold loses her name, her face and herself.
+5. One light is left: the Queen's own. When she felt the spell reach for it she let it go out of the window, and
+   it took Marigold's shape. The Queen has been holding the spell shut with both hands ever since.
+
+The people who still remember are the ones who stopped to grieve, or never took to work. Hazel is the odd
+one out, and the opening says so: her hands are never still.
+
+### What the player learns, and when
+
+The opening has to be enough to stand on; the blame comes out later. Keep new story in the right act.
+
+| When | What is told |
+| --- | --- |
+| Opening | The light, the spell, the Hollowed, who the party are, the way home and why the Queen matters |
+| Act 1 | Each foe shows the work that swallowed them. The princess remembers the word "soon" |
+| Act 2 | The princess remembers waiting under a desk. The last page: what the Queen asked for, and how it ends |
+| Act 3 | The Queen's notes in the Sickroom, and Bram's month of weeping |
+| The Queen falls | She let her own light go, and it became Marigold |
+| Last fight | Hazel's part |
+
+Everything the plot needs is on screens that every campaign passes through, whether or not Hazel is there.
+Encounters only add to it. The Party screen has a short "story so far" for each act (`Story.SO_FAR`).
+
+She knocks at the door of the last three people who remember, and they promise to take her home to her
+mother. Each has a stake in it:
 
 - **Bram, the Warden**, was guarding the princess the day she died.
 - **Robin, the Striker**, has a brother, Wren, who has already been hollowed.
@@ -39,13 +67,13 @@ Hazel is after her in the last fight. The numbers are in `scripts/data/princess.
 
 ## The twist
 
-Hazel didn't just write the spell, she cast it, and the Queen never asked for it. The princess, Marigold,
-was Hazel's patient and died of a wrong dose. Hazel wanted to forget that night. The spell took
-everyone's memory but hers, so now she means to finish it: if nobody remembers Marigold, it never
-happened. The Queen has been holding the spell shut, and Hazel needed the party to break her grip.
+There are two kinds of guilt about one night, and each hides the other. The Queen blames herself for not
+coming. But Marigold was Hazel's patient, and died of a wrong dose. Hazel let the Queen think it was the
+waiting, and when she was asked to take the Queen's blame away, she made the spell big enough to take her own.
+It worked on everybody but her, so she means to put out the last light that knows Marigold: then it never happened. The Queen has been holding the spell shut, and Hazel needed the party to break her grip.
 Once the Queen falls, Hazel takes the light and is the final boss.
 
-- **Clues:** "or so the story goes" in the intro; the page only she can read, and reads twice; the princess,
+- **Clues:** the healer whose hands are never still; the bags she packs twice; the page only she can read, and reads twice; the princess,
   who never sits beside her; Robin's doubts; the Sickroom encounter. The map and card text never name her as the last fight.
 - **Keep her or not:** before act 3 the player can trust Hazel or leave her by the river. She is the
   final boss either way, and the party is four people either way.
@@ -70,7 +98,7 @@ After every fight (except the last) you choose what happens to the spirit.
 | Final fight | Hazel loses 8 HP | Hazel gains 8 HP |
 | Ending | Towards *The Long Morning* | Towards *The New Crown* |
 
-Binding makes the road easier and the end harder, and it's the same mistake Hazel made. The
+Releasing lets a light rest. Binding puts it back to work, which is the spell's own mistake, and Hazel's. The
 ending depends on the ratio: released at least 3x bound gives the good ending, more bound than
 released gives the dark one, and anything between gives the middle one. All in `RunState.ending()`.
 

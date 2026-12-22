@@ -81,9 +81,10 @@ static func _hit(c: CombatState, owner: Unit, n: float) -> float:
 	return dmg + (12.0 if dmg >= c.enemy.hp + c.enemy.block else 0.0)
 
 
-## Plays a whole campaign. `bind_all` picks which way every spirit goes.
+## Plays a whole campaign. `bind_all` picks which way every spirit goes, `keep_odile` whether she
+## stays in the party for act 3.
 ## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights"}.
-static func play_run(seed_value: int, bind_all: bool) -> Dictionary:
+static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dictionary:
 	var run := RunState.new_run(seed_value)
 	var fight_seed := seed_value * 100
 	var turns := 0
@@ -98,9 +99,16 @@ static func play_run(seed_value: int, bind_all: bool) -> Dictionary:
 				var c := run.make_combat(room["id"], fight_seed)
 				play_fight(c)
 				turns += c.turn
+				if room["id"] == "queen" and c.phase == CombatState.Phase.WON:
+					run.traitor_turns()
+					room = {"type": "boss", "id": "odile"}
+					fights += 1
+					c = run.make_combat("odile", fight_seed + 50)
+					play_fight(c)
+					turns += c.turn
 				var result := {"won": c.phase == CombatState.Phase.WON, "act": run.act, "foe": room["id"],
 					"ending": run.ending(), "deck": run.deck.size(), "turns": turns, "fights": fights}
-				if not result["won"] or room["id"] == "queen":
+				if not result["won"] or room["id"] == "odile":
 					return result
 				run.finish_fight(c, room["type"])
 				if bind_all:
@@ -114,6 +122,8 @@ static func play_run(seed_value: int, bind_all: bool) -> Dictionary:
 					run.next_act()
 					if run.act == 1:
 						run.recruit(run.recruits_available()[seed_value % 2])
+					elif not keep_odile:
+						run.leave_traitor()
 			"rest":
 				if hurt_fraction(run) > 0.3:
 					run.rest()

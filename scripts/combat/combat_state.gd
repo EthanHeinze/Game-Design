@@ -135,7 +135,7 @@ func why_unplayable(hand_index: int) -> String:
 	var card := hand[hand_index]
 	if card.owner_id == "curse":
 		return "This card can't be played"
-	if card.owner_id != "echo":
+	if not card.owner_id in ["echo", "lesson"]:
 		var owner := get_member(card.owner_id)
 		if owner == null or not owner.is_alive():
 			return "%s is down" % (owner.display_name if owner else card.owner_id)
@@ -331,7 +331,7 @@ func _hit(u: Unit, dmg: int) -> void:
 
 
 func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
-	var owner := get_member(card.owner_id) # null for echoes
+	var owner := get_member(card.owner_id) # null for echoes and lessons
 	var amount := int(effect.get("amount", 0))
 	var targets: Array[Unit] = []
 	match effect.get("target", "self"):
@@ -413,7 +413,7 @@ func _strike(owner: Unit, amount: int) -> void:
 
 func _source_name(card: CardDef) -> String:
 	var owner := get_member(card.owner_id)
-	return owner.display_name if owner != null else "Echo"
+	return owner.display_name if owner != null else card.owner_id.capitalize()
 
 
 func _draw(count: int) -> void:

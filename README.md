@@ -28,7 +28,7 @@ The title screen has a short How to play. Progress is saved each time you reach 
 godot --headless --path . -s tests/run_tests.gd
 ```
 
-This runs rules tests, content checks and a balance sim of 600 full campaigns with a simple bot.
+This runs rules tests, content checks and a balance sim of 1,200 full campaigns with a simple bot.
 `tests/playthrough.gd` runs the same way and plays campaigns through the real screens.
 
 ## Layout

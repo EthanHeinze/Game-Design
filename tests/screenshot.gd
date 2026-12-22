@@ -72,12 +72,33 @@ func _initialize() -> void:
 	run.recruit("hexer")
 	main._pick_card("Choose a card to upgrade. Each is shown as it will be.", run.upgradable(), true, true)
 	await shot("15_upgrade")
-	main._story(Story.ENDINGS["dawn"]["text"], Story.ENDINGS["dawn"]["name"], "sprites/queen")
+	main._story(Story.ENDINGS["dawn"]["text"], Story.ENDINGS["dawn"]["name"], Story.ENDINGS["dawn"]["art"])
 	await shot("16_ending")
 	main._fight({"type": "boss", "id": "archivist"})
 	await shot("17_archivist")
 	main._fight({"type": "boss", "id": "queen"})
 	await shot("18_queen")
+	run.members.remove_at(3)
+	main._last_page_screen()
+	await shot("20_last_page")
+	main._reveal()
+	for page in 4:
+		await create_timer(1.5).timeout
+		await shot("21_reveal_%d" % page)
+		if page < 3:
+			main.chosen.emit(true)
+	main._fight({"type": "boss", "id": "odile"})
+	await create_timer(1.0).timeout
+	var last := fight_ui()
+	last.combat.hand.append(CardLibrary.make("staff_crack", true, true))
+	last.combat.hand.append(CardLibrary.make("mend", false, true))
+	last.combat.play_card(5)
+	await create_timer(0.35).timeout
+	await shot("22_odile")
+	last._on_end_turn()
+	await create_timer(0.75).timeout
+	root.get_texture().get_image().save_png("%s/23_odile_attacks.png" % out)
+	await create_timer(3.0).timeout
 	run.deck.clear()
 	for id in CardLibrary.CARDS:
 		run.add_card(id, id != "forgotten")

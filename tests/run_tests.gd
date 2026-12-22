@@ -19,7 +19,8 @@ func _init() -> void:
 	test_enemy_ailments_last()
 	test_fades()
 	test_win_and_loss()
-	test_queen_phases()
+	test_boss_phases()
+	test_traitor()
 	test_told_events()
 	test_art()
 	test_content()
@@ -185,12 +186,51 @@ func test_win_and_loss() -> void:
 	check(d.phase == CombatState.Phase.LOST, "lose when everyone is down")
 
 
-func test_queen_phases() -> void:
-	print("queen")
+func test_boss_phases() -> void:
+	print("boss phases")
 	var c := new_combat("queen")
 	c.enemy.hp = 60
 	c.end_turn()
-	check(c.second_phase and c.current_intent()["name"] == "Grief", "second phase at half HP")
+	check(c.second_phase and c.current_intent()["name"] == "Grief", "the Queen's second phase at half HP")
+	c = new_combat("odile")
+	c.enemy.hp = 60
+	c.end_turn()
+	check(c.second_phase and c.current_intent()["name"] == "The Rite", "and Odile's")
+
+
+## However the player treats Odile, four people and a working deck reach the last fight.
+func test_traitor() -> void:
+	print("traitor")
+	for kept in [true, false]:
+		var how := "kept" if kept else "left behind"
+		var run := RunState.new_run(1)
+		run.recruit("hexer")
+		run.add_card("circle_of_care", true)
+		run.learn_trait({"member": "mender", "trait": "morning_rite"})
+		run.member("warden")["hp"] = 1
+		check(run.stand_in() == "runesmith", "%s: the recruit nobody picked is waiting" % how)
+		if not kept:
+			run.leave_traitor()
+			check(run.member("warden")["hp"] == 1, "%s: parting heals nobody" % how)
+		run.traitor_turns()
+		check(run.member_ids() == ["warden", "striker", "hexer", "runesmith"], "%s: four in the last fight, Odile not among them" % how)
+		check(run.member("runesmith")["traits"].size() == 1, "%s: the newcomer has as many traits as she had" % how)
+		check(run.deck.slice(-4).all(func(card): return card["up"] == kept), "%s: a latecomer's cards are upgraded" % how)
+		check(run.members.all(func(m): return m["hp"] == m["max_hp"]), "%s: everyone is healed" % how)
+		var c := run.make_combat("odile", 1)
+		var lessons := c.draw_pile.filter(func(card): return card.owner_id == "lesson")
+		check(lessons.size() == (5 if kept else 0), "%s: %d Lessons in the deck" % [how, lessons.size()])
+		check(not c.draw_pile.any(func(card): return card.owner_id == "mender"), "%s: no card still needs her" % how)
+		c.start()
+		c.energy = 20
+		if kept:
+			c.get_member("warden").hp = 0
+			c.get_member("striker").hp = 4
+			c.hand.append(CardLibrary.make("mend", false, true))
+			check(c.play_card(c.hand.size() - 1, "striker") and c.get_member("striker").hp == 10, "a Lesson works without her")
+			c.hand.append(CardLibrary.make("staff_crack", false, true))
+			var hp := c.enemy.hp
+			check(c.play_card(c.hand.size() - 1) and c.enemy.hp == hp - 6, "even one that attacks")
 
 
 ## The animator relies on these: right order, and numbers frozen at the time of each blow.
@@ -233,6 +273,9 @@ func test_art() -> void:
 func test_content() -> void:
 	print("content")
 	var bad := []
+	for owner in ["echo", "lesson"]:
+		if not ResourceLoader.exists("res://assets/ui/card_%s.png" % owner):
+			bad.append("%s: no frame" % owner)
 	for id in CardLibrary.CARDS:
 		var base := CardLibrary.make(id)
 		var up := CardLibrary.make(id, true)
@@ -255,7 +298,7 @@ func test_content() -> void:
 				bad.append("missing trait %s" % t)
 	for id in FoeLibrary.FOES:
 		var f: Dictionary = FoeLibrary.FOES[id]
-		if id != "queen" and not CardLibrary.CARDS.has(f["echo"]):
+		if not id in ["queen", "odile"] and not CardLibrary.CARDS.has(f["echo"]):
 			bad.append("%s: missing echo" % id)
 		if not ResourceLoader.exists("res://assets/sprites/%s.png" % id):
 			bad.append("%s: no sprite" % id)
@@ -318,14 +361,14 @@ func test_endings() -> void:
 	run.released = 9
 	run.bound = 1
 	check(run.ending() == "dawn", "mostly released: dawn")
-	var kind_hp := run.queen_max_hp()
+	var kind_hp := run.final_max_hp()
 	run.released = 5
 	run.bound = 4
 	check(run.ending() == "road", "mixed: road")
 	run.released = 1
 	run.bound = 8
 	check(run.ending() == "crown", "mostly bound: crown")
-	check(run.queen_max_hp() > kind_hp, "bound spirits make the Queen stronger")
+	check(run.final_max_hp() > kind_hp, "bound spirits make the last fight harder")
 
 
 func test_events() -> void:
@@ -359,19 +402,23 @@ func test_save() -> void:
 
 func balance_sim() -> void:
 	for bind_all in [false, true]:
-		var wins := 0
-		var turns := 0
-		var fights := 0
-		var deaths := {}
-		for s in SIM_RUNS:
-			var r: Dictionary = Bot.play_run(1000 + s, bind_all)
-			turns += r["turns"]
-			fights += r["fights"]
-			if r["won"]:
-				wins += 1
-			else:
-				deaths[r["foe"]] = deaths.get(r["foe"], 0) + 1
-		print("balance sim, %s every spirit: %d%% of %d runs won, %.1f fights a run, %.1f turns a fight" % [
-			"binding" if bind_all else "releasing", 100 * wins / SIM_RUNS, SIM_RUNS,
-			float(fights) / SIM_RUNS, float(turns) / fights])
-		print("  lost to: ", deaths)
+		for keep_odile in [true, false]:
+			var wins := 0
+			var turns := 0
+			var fights := 0
+			var finals := 0
+			var deaths := {}
+			for s in SIM_RUNS:
+				var r: Dictionary = Bot.play_run(1000 + s, bind_all, keep_odile)
+				turns += r["turns"]
+				fights += r["fights"]
+				finals += int(r["foe"] == "odile")
+				if r["won"]:
+					wins += 1
+				else:
+					deaths[r["foe"]] = deaths.get(r["foe"], 0) + 1
+			print("balance sim, %s every spirit, Odile %s: %d%% of %d runs won, last fight won %d%% of %d times, %.1f fights a run, %.1f turns a fight" % [
+				"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
+				100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
+				float(fights) / SIM_RUNS, float(turns) / fights])
+			print("  lost to: ", deaths)

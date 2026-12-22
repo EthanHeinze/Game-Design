@@ -33,10 +33,12 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	add_child(_body)
 	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
 
-	# Echoes show the foe they came from; everyone else shows the owner.
+	# Echoes show the foe they came from, lessons show who taught them, and the rest show the owner.
 	var portrait := card.owner_id
 	if card.owner_id == "echo":
 		portrait = card.id.trim_prefix("echo_")
+	elif card.owner_id == "lesson":
+		portrait = CardLibrary.CARDS[card.id]["owner"]
 	if card.owner_id == "curse":
 		_add_picture("icons/skull", Vector2(48, 21), Vector2(56, 56))
 	else:

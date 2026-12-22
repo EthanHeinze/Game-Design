@@ -9,7 +9,10 @@ const LANES := 3
 const REST_HEAL := 0.35
 const DOWNED_RECOVERY := 0.3
 const RELEASE_HEAL := 3
-const QUEEN_HP_PER_SPIRIT := 8
+const FINAL_HP_PER_SPIRIT := 8
+const FINAL_HP_MIN := 190
+const QUEEN_HP_MIN := 60
+const TRAITOR := "mender"
 const PRICE_CARD := 45
 const PRICE_RARE := 70
 const PRICE_REMOVE := 50
@@ -57,15 +60,52 @@ static func new_run(seed_value: int = -1) -> RunState:
 
 # ---------------------------------------------------------------- party
 
-func recruit(id: String) -> void:
+func recruit(id: String, upgraded := false) -> void:
 	var m: Dictionary = PartyLibrary.MEMBERS[id]
 	members.append({"id": id, "hp": m["hp"], "max_hp": m["hp"], "traits": []})
 	for card in m["cards"]:
-		add_card(card)
+		add_card(card, upgraded)
 
 
 func recruits_available() -> Array:
 	return PartyLibrary.RECRUITS.filter(func(id): return member(id).is_empty())
+
+
+## The recruit nobody picked. They take Odile's place, whenever that comes.
+func stand_in() -> String:
+	return recruits_available()[0]
+
+
+func traitor_is_here() -> bool:
+	return not member(TRAITOR).is_empty()
+
+
+## Before act 3: the party leaves Odile behind, and her cards go with her.
+func leave_traitor() -> void:
+	deck = deck.filter(func(c): return CardLibrary.CARDS[c["id"]]["owner"] != TRAITOR)
+	_replace_traitor(false)
+
+
+## Before the last fight: Odile turns on the party. If she was still in it, what she taught them
+## stays, so a player who built around her isn't left with a broken deck.
+func traitor_turns() -> void:
+	if traitor_is_here():
+		for c in deck:
+			if CardLibrary.CARDS[c["id"]]["owner"] == TRAITOR:
+				c["lesson"] = true
+		_replace_traitor(true)
+	heal_all(999)
+
+
+## Whoever steps in has grown as much as Odile had, so no trait is wasted. Someone who joins `late`
+## has been on the road alone since act 2, and brings better cards for it.
+func _replace_traitor(late: bool) -> void:
+	var grown: int = member(TRAITOR)["traits"].size()
+	var id := stand_in()
+	members.erase(member(TRAITOR))
+	recruit(id, late)
+	for t in PartyLibrary.MEMBERS[id]["traits"].slice(0, grown):
+		learn_trait({"member": id, "trait": t})
 
 
 func member(id: String) -> Dictionary:
@@ -128,6 +168,12 @@ func upgrade_card(index: int) -> void:
 
 func remove_card(index: int) -> void:
 	deck.remove_at(index)
+
+
+## The deck's card at `index`, ready to show or play.
+func card(index: int, as_upgraded := false) -> CardDef:
+	var c: Dictionary = deck[index]
+	return CardLibrary.make(c["id"], c["up"] or as_upgraded, c.get("lesson", false))
 
 
 ## Three different cards. Later acts offer rares and upgraded cards more often.
@@ -221,20 +267,22 @@ func make_combat(foe_id: String, seed_value: int = -1) -> CombatState:
 		u.traits = m["traits"]
 		party.append(u)
 	var cards: Array[CardDef] = []
-	for c in deck:
-		cards.append(CardLibrary.make(c["id"], c["up"]))
+	for i in deck.size():
+		cards.append(card(i))
 	var foe := FoeLibrary.get_foe(foe_id)
 	if foe_id == "queen":
-		foe["hp"] = queen_max_hp()
+		foe["hp"] = maxi(foe["hp"] + queen_hp, QUEEN_HP_MIN)
+	elif foe_id == "odile":
+		foe["hp"] = final_max_hp()
 	var combat := CombatState.new()
 	combat.setup(party, cards, foe, seed_value)
 	return combat
 
 
-## Released spirits stand with you in the last fight; bound ones feed her.
-func queen_max_hp() -> int:
-	var base: int = FoeLibrary.FOES["queen"]["hp"]
-	return maxi(base + queen_hp + (bound - released) * QUEEN_HP_PER_SPIRIT, 120)
+## Released spirits stand with you in the last fight; bound ones feed the spell.
+func final_max_hp() -> int:
+	var base: int = FoeLibrary.FOES["odile"]["hp"]
+	return maxi(base + (bound - released) * FINAL_HP_PER_SPIRIT, FINAL_HP_MIN)
 
 
 ## Copies wounds back and pays out. Returns the silver earned.

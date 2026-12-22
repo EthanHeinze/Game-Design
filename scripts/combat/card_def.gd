@@ -2,7 +2,7 @@ class_name CardDef
 extends RefCounted
 ## One card instance. Built by CardLibrary from an id and an upgraded flag.
 ## Cards belong to a party member; if that member is down their cards can't be
-## played. "echo" cards belong to nobody and always work. "curse" cards never do.
+## played. "echo" and "lesson" cards belong to nobody and always work. "curse" cards never do.
 
 const KEYWORDS := {
 	"Relay": "Relay: this part only happens if the last card you played this turn belonged to someone else.",

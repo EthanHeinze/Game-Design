@@ -31,7 +31,7 @@ anything from any film or game.
 ## Characters
 
 Each one is a full painting that Ethan made in Gemini (`tools/paint/pictures/<id>.webp`), cut into joints by
-`pictures.py`. Portraits on the cards are cropped from the same paintings.
+`pictures.py`.
 
 - **Party (facing right, about 150 units tall).** Personality comes from the story:
   - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, dented oak shield.
@@ -105,6 +105,9 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 - Menus are paintings too (`tools/paint/pictures/menus/`), cut up by `ui.py`. `Framed` stretches them to size without
   distorting their corners. `Kit.FRAME`, the wooden one, is for the one sheet a screen is about. Everything else is
   plain `Kit.PAPER`, and `PAPER_LIT` is what you're pointing at.
+- Every card has its own painting, `assets/cards/<card id>.webp`. `card_art.py` cuts them from 13 sheets of nine
+  (`pictures/cards/`), and `CLOSER` there zooms in on some. A new card needs one, or the rules tests fail.
+- The hound came back grey on sheet 62, so it was dyed brown and white to match the one you fight.
 - Every card uses the same painted frame, dyed in its owner's colour (`MEMBERS` in `ui.py`).
 - Icons are cut from two sheets, like the items.
 - Panels and cards are cream paper with brown ink. On paper use the ink colours in `kit.gd` (`TEXT`, `GOLD`,

@@ -160,7 +160,7 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 ## A picture `tall` pixels high.
 static func picture(path: String, tall: float) -> TextureRect:
 	var t := TextureRect.new()
-	t.texture = load("res://assets/%s.png" % path)
+	t.texture = load("res://assets/%s" % (path if path.get_extension() != "" else path + ".png"))
 	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

@@ -1,4 +1,4 @@
-"""Paper, card faces and portraits."""
+"""Paper and card faces."""
 import os
 
 import numpy as np
@@ -76,7 +76,7 @@ def frames():
 
 
 def cards():
-    """456x624, shown at a third of that. The window is left clear for the portrait behind it."""
+    """456x624, shown at a third of that. The window is left clear for the picture behind it."""
     im = Image.open(os.path.join(MENUS, "card.webp")).convert("RGB").crop((273, 370, 1391, 2126))
     # Our cards are wider for their height, so squeeze the plain middles of the window and the page.
     rows = [(0, 180, 180), (180, 780, 418), (780, 860, 80), (860, 1560, 654), (1560, 1756, 196)]
@@ -106,7 +106,7 @@ def cards():
         out = np.dstack([a * keep + wood * (1 - keep), alpha]).clip(0, 255).astype(np.uint8)
         small = Image.fromarray(out).convert("RGBa").resize((444, 608), Image.LANCZOS).convert("RGBA")
         full = shaded(small, 6, 3, 3, 120).crop((0, 0, 456, 624))
-        # No shadow over the portrait.
+        # No shadow over the picture.
         b = np.asarray(full).copy()
         clear = np.zeros((624, 456), bool)
         clear[6:614, 6:450] = ndimage.binary_erosion(np.asarray(small.getchannel("A")) < 128, iterations=1)
@@ -115,47 +115,9 @@ def cards():
         save(b, "ui", f"card_{member}.png")
 
 
-def backing(member, w=512, h=296):
-    """The painted sky behind a portrait, in the owner's colour."""
-    import scenes
-    main = np.array(MEMBERS[member], np.float32)
-    wide = 1500
-    sky = scenes.picture("valley", (wide, wide * 9 // 16)).crop((760, 40, 760 + w, 40 + h)).filter(ImageFilter.GaussianBlur(2.2))
-    a = np.asarray(sky).astype(np.float32)
-    light = (a @ np.array([0.3, 0.59, 0.11]))[..., None] / 255
-    tint = np.where(light < 0.6, main * (light / 0.6), main + (np.array([255, 250, 236]) - main) * ((light - 0.6) / 0.4))
-    a = a * 0.25 + tint * 0.75
-    return np.dstack([a, np.full((h, w), 255)]).clip(0, 255).astype(np.uint8)
-
-
-# How much of someone a card shows: half the width, in the figure's own units, and how far below the eyes
-# the middle is.
-ROOM = {"hound": (62, 6), "colossus": (62, 6), "paper_moth": (92, 8), "chained_tome": (92, 14), "keeper": (40, 6), "mirror_jester": (62, -6), "bellringer": (66, -10)}
-
-
-def portraits(name, im, fig, is_foe):
-    """portraits/<name>.png: the face, painted in, for cards."""
-    half, lower = ROOM.get(name, (56, 6) if is_foe else (36, 4))
-    x, y = fig.portrait
-    y += lower
-    sx, sy, mx, my = fig._shape("head", None)
-    x, y, half = x * sx + mx, y * sy + my, half * sx
-    s = fig.scale
-    w, h = 512, 296
-    cx, cy = (x + fig.half) * s, (y + fig.up) * s
-    r = half * s
-    crop = im.crop((round(cx - r), round(cy - r * h / w * 0.92), round(cx + r), round(cy + r * h / w * 1.08))).resize((w, h), Image.LANCZOS)
-    back = Image.fromarray(backing("echo" if is_foe else name)).convert("RGBA")
-    a = crop.getchannel("A").filter(ImageFilter.GaussianBlur(7)).point(lambda v: v * 0.45)
-    back.paste(Image.new("RGBA", (w, h), (52, 40, 66, 255)), (6, 8), a)
-    back.alpha_composite(crop)
-    save(back.convert("RGB").resize((384, 222), Image.LANCZOS), "portraits", f"{name}.png")
-
-
 def build(_):
     cards()
     frames()
-    save(Image.fromarray(backing("curse")).convert("RGB").resize((384, 222)), "portraits", "curse.png")
     # soft things the lighting uses
     yy, xx = np.mgrid[0:128, 0:128]; d = np.hypot(xx - 63.5, yy - 63.5) / 63.5
     g = np.zeros((128, 128, 4), np.uint8); g[..., :3] = 255; g[..., 3] = (np.clip(1 - d, 0, 1) ** 2.2 * 255).astype(np.uint8); save(g, "ui", "glow.png")

@@ -32,7 +32,7 @@ class Cutout(Figure):
         self.h, self.w = self.rgb.shape[:2]
         self.foot, self.per_unit = foot, per_unit
         self.light = self.rgb @ np.array([0.299, 0.587, 0.114], np.float32)
-        self.region, self.plan, self.portrait = {}, [], None
+        self.region, self.plan = {}, []
         self._find_edge(background, soft, holes)
         if seeds:
             self._cut(seeds)
@@ -90,8 +90,6 @@ class Cutout(Figure):
         boxes = [] if dark else [self._round(b) for b in [*eyes, *([mouth] if mouth else [])]]
         self._features_on, self._features = on, boxes
         self.plan.append({"name": "face", "face": dict(on=on, eyes=eyes, mouth=mouth, dark=dark, ink=ink, shout=shout)})
-        x0, y0, x1, y1 = (f(v) for f, v in zip((min, min, max, max), zip(*eyes)))
-        self.portrait = self.unit(((x0 + x1) / 2, (y0 + y1) / 2))
 
     @staticmethod
     def _round(box, grow=0):

@@ -1,10 +1,12 @@
 class_name CardView
 extends Control
-## One card: a painted portrait behind a paper frame, with its cost, icon and rules.
+## One card: its own painting behind a paper frame, with its cost, icon and rules.
 ## Lifts on hover or when selected; dims when it can't be picked.
 
 ## Room for the rules, in pixels.
 const RULES_TALL := 74
+## And for the name, across.
+const TITLE_WIDE := 122.0
 
 signal picked
 ## The pointer has come over it, or gone.
@@ -40,21 +42,16 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	_body.position = Vector2(0, 0.0 if selected else LIFT)
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
-	# Echoes show the foe they came from, lessons show who taught them, and the rest show the owner.
-	var portrait := card.owner_id
-	if card.owner_id == "echo":
-		portrait = card.foe
-	elif card.owner_id == "lesson":
-		portrait = CardLibrary.CARDS[card.id]["owner"]
-	_add_picture("portraits/%s" % portrait, Vector2(10, 9), Vector2(132, 78))
+	_add_picture("cards/%s.webp" % card.id, Vector2(10, 9), Vector2(132, 78))
 	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
 	if card.owner_id != "curse":
-		_add_picture("icons/%s" % card.icon(), Vector2(100, 50), Vector2(38, 38))
+		_add_picture("icons/%s" % card.icon(), Vector2(104, 50), Vector2(32, 32))
 
 	if card.owner_id != "curse":
 		_add_picture("icons/coin", Vector2(-7, -7), Vector2(42, 42))
 		_add_text(str(card.cost), 24, INK, Rect2(-6, -7, 38, 38))
-	_add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 89, SIZE.x - 12, 20))
+	var title := _add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 89, SIZE.x - 12, 20))
+	title.ready.connect(_fit_title.bind(title))
 	_add_rules(card.text)
 
 	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 30, SIZE.x - 16, 14))
@@ -134,6 +131,15 @@ func _rest() -> void:
 func _bounce(from: float) -> void:
 	_body.scale = Vector2.ONE * from
 	create_tween().tween_property(_body, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Makes a long name smaller, so it stays on the paper.
+func _fit_title(title: Label) -> void:
+	var font := title.get_theme_font("font")
+	var size_now := title.get_theme_font_size("font_size")
+	while size_now > 12 and font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now).x > TITLE_WIDE:
+		size_now -= 1
+	title.add_theme_font_size_override("font_size", size_now)
 
 
 func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:

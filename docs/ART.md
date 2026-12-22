@@ -58,19 +58,25 @@ How a painting becomes a figure (`cutout.py` does the cutting):
 4. Name the `holes`, where paper shows between an arm and the body, and the `soft` shapes, which glow.
 
 To add a character: paint them whole, in a plain standing pose on light grey, arms and weapon clear of the
-body and every line closed. Then add them to `pictures.py`, a line to `MANNER` and any special poses in
-`poses.gd`, and a style in `battle_animator.gd`. The tests say what is missing.
+body and every line closed. Then add them to `pictures.py`, two or three habits in
+`habits.gd`, any special poses in `poses.gd`, and a style in `battle_animator.gd`. The tests say what is missing.
 
 ## How they move
 
 There are no animation frames. Each character is one sheet of parts (`assets/rigs/<id>.png`) and a list of
 how they join (`.json`). `Rig` draws them as one bendy figure.
 
-- `scripts/ui/poses.gd` says what each pose looks like, as angles per joint, and how everyone stands,
-  breathes and fidgets. Anything a character doesn't list comes from `EVERYBODY`.
+- `scripts/ui/poses.gd` says what each pose looks like, as angles per joint. Anything a character doesn't
+  list comes from `EVERYBODY`.
+- **Nobody sways while they wait.** They hold still, and now and then act out a habit from
+  `scripts/ui/habits.gd`: a few key poses, each reached quickly and held, that only they would do. Bram nods
+  off, Robin spins a dagger, the Headsman cracks his neck. They take turns, so one figure moves at a time.
+  Keep new ones like that: no sine waves, except for what floats, flies, burns or is being juggled.
 - Every joint is a spring chasing its pose, so moves overshoot and settle, and can be interrupted at any
   moment without a jump. How fast and how loose is `PACE` in `actor.gd`: windups gather, blows snap.
-- Capes, hair, scarves and ribbons (parts marked `sway`) are dragged behind the body and moved by the wind.
+- Capes, hair, scarves and ribbons (parts marked `sway`) are dragged behind the body.
+  Otherwise they hang still, until a gust (`Place.gust`, three seconds in every thirteen) goes through
+  everybody and the leaves at once.
 - Jumps go through `Actor.jump()`: crouch, stretch on the way up, a real arc, then a squash and a puff of
   dust. Never slide a figure upwards with a plain tween.
 - The scarecrow's crow is its own little figure with painted wings. It looks about, hops twice, flies
@@ -85,7 +91,7 @@ and acts them out; it never changes the rules. How each fighter attacks is in `H
 
 Each place is one painting (`tools/paint/pictures/places/`), moved by `shaders/picture.gdshader`. `scenes.py`
 makes a small map beside it that says how near each spot is, what bends in the wind, and what is sky or water.
-From that the shader slides near things past far ones, drifts the clouds, rocks the leaves and ripples the
+From that the shader slides near things past far ones, drifts the clouds, rocks the leaves in a gust and ripples the
 water. The places people fight in (`"low"`) are taller than the screen, their ground drawn out towards us, and in a fight
 the view tips down so there is something to stand on.
 Something is always in the air: petals, chaff, dust or fireflies. `shaders/finish.gdshader` is the last pass:

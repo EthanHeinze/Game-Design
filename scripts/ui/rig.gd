@@ -132,6 +132,10 @@ static func _load_model(id: String) -> Dictionary:
 ## Heads for a pose. `speed` is how quickly (about 10 is easy, 35 is a blow), and `damp` how much it
 ## settles: 1 stops dead on the mark, 0.5 swings past and back.
 func pose(target: Dictionary, speed: float, damp: float) -> void:
+	# After a full spin a part is back where it began, and needn't unwind.
+	for i in _parts.size():
+		if absf(_state[i * 8]) > PI and absf(target.get(_parts[i]["name"], Poses.ZERO)[0]) < PI:
+			_state[i * 8] -= TAU * signf(_state[i * 8])
 	_pose = target
 	_speed = speed
 	_damp = damp
@@ -208,7 +212,7 @@ func _tick() -> void:
 		if p["sway"] > 0.0:
 			var lag := _trail(i, p, joint, frame.get_rotation() + turn)
 			turn += lag * 0.40
-			bend += lag * 0.85 + sin(_time * 2.1 + _seed + pivot.x * 0.05 - 0.9) * 0.10 * p["sway"] * p["wind"]
+			bend += lag * 0.85 + sin(_time * 4.2 + pivot.x * 0.05 - 0.9) * 0.10 * p["sway"] * p["wind"] * Place.gust
 		_frames[i] = frame * Transform2D(turn, pivot + shift - pivot.rotated(turn))
 		_bends[i] = bend
 
@@ -221,7 +225,8 @@ func _trail(i: int, p: Dictionary, joint: Vector2, angle: float) -> float:
 		speed = Vector2.ZERO
 	var along: Vector2 = p["bone"].normalized().rotated(angle)
 	var across := Vector2(-along.y, along.x)
-	var breeze: float = (sin(_time * 1.3 + _seed) * 0.55 + sin(_time * 2.9 + _seed * 1.7 + joint.y * 0.02) * 0.3 + 0.25) * 0.11 * p["wind"]
+	# Cloth hangs still until a gust comes, and the same gust reaches everybody.
+	var breeze: float = (0.75 + sin(_time * 4.7 + joint.y * 0.02) * 0.35) * 0.17 * p["wind"] * Place.gust
 	var want: float = clampf(-speed.dot(across) * 0.0042 * p["sway"], -1.3, 1.3) - breeze * p["sway"] * signf(across.x) * facing
 	var k: float = 9.5 - 3.0 * minf(p["sway"], 1.0)
 	var v: float = _loose[i * 2 + 1] + ((want - _loose[i * 2]) * k * k - _loose[i * 2 + 1] * 2.0 * 0.38 * k) * STEP

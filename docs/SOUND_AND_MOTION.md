@@ -24,3 +24,14 @@
   plays them, and sweep to the discard pile.
 - Text and buttons always come to rest at scale 1, where text is sharpest.
 - How characters and scenery move is in [ART.md](ART.md).
+
+## Settings
+
+The cog on every screen (or Escape) opens `scripts/ui/settings_panel.gd`. What was chosen is in
+`scripts/ui/settings.gd` and is kept in `user://settings.cfg`.
+
+- **Sound:** one level for everything, one for fights and one for cards and menus. `Sfx.FIGHTS` says which is which.
+- **Full screen:** a browser only allows it after a click, some pages don't allow it, and an iPhone never does. The
+  panel says so when that is the case. The desktop game remembers it, and F11 works there too.
+- **Fight speed** divides every beat in `BattleAnimator`. New animations must time themselves with `_beat()` or `_wait()`.
+- **Reduced motion** (`Settings.still`) turns off gusts, habits, screen shake and the scenery following the pointer.

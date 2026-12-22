@@ -3,7 +3,6 @@ extends Node
 ## Plays every sound effect. Call Sfx.play("name") from anywhere; names are the files in assets/sfx,
 ## which come from tools/gen_sfx.py. Main adds the one instance. Without it (rules tests), nothing plays.
 
-const SETTINGS := "user://settings.cfg"
 const VOICES := 14
 ## The same sound again within this many ms is dropped, so a blow on the whole party isn't four times as loud.
 const REPEAT_GAP := 45
@@ -19,7 +18,10 @@ const NAMES: Array[String] = [
 	"fx_paper", "fx_shield", "fx_heal", "fx_buff", "fx_debuff", "fx_sparkle",
 ]
 
-static var muted := false
+## Sounds that belong to a fight. All the others are cards, buttons and the road between.
+const FIGHTS := ["fx_", "foe_", "hero_", "fight_", "boss_", "windup", "dash", "hop", "cast", "throw", "summon", "rage", "victory", "defeat"]
+const HEADROOM := -2.0 # decibels, for when several land together
+
 static var _me: Sfx
 
 var _streams := {}
@@ -32,14 +34,10 @@ var _touch := false
 
 func _ready() -> void:
 	_me = self
-	var settings := ConfigFile.new()
-	if settings.load(SETTINGS) == OK:
-		muted = settings.get_value("sound", "muted", false)
 	for n in NAMES:
 		_streams[n] = load("res://assets/sfx/%s.wav" % n)
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
-		p.volume_db = -2.0 # headroom for when several land together
 		add_child(p)
 		_voices.append(p)
 
@@ -58,7 +56,7 @@ func _input(event: InputEvent) -> void:
 
 ## `pitch` 1.0 is as recorded. Fights vary it a little so repeated hits don't sound stamped out.
 static func play(sound: String, pitch := 1.0) -> void:
-	if _me != null and not muted:
+	if _me != null and loudness(sound) > 0.0:
 		_me._play(sound, pitch)
 
 
@@ -76,14 +74,10 @@ static func on_touch() -> bool:
 	return _me != null and _me._touch
 
 
-static func set_muted(on: bool) -> void:
-	muted = on
-	if _me != null and on:
-		for p in _me._voices:
-			p.stop()
-	var settings := ConfigFile.new()
-	settings.set_value("sound", "muted", on)
-	settings.save(SETTINGS)
+## How loud the player wants this sound, from 0 to 1.
+static func loudness(sound: String) -> float:
+	var fights := FIGHTS.any(func(start): return sound.begins_with(start))
+	return Settings.volume * (Settings.volume_fights if fights else Settings.volume_menus)
 
 
 func _hover(sound: String) -> void:
@@ -106,4 +100,5 @@ func _play(sound: String, pitch: float) -> void:
 	_next = (_voices.find(voice) + 1) % VOICES
 	voice.stream = _streams[sound]
 	voice.pitch_scale = pitch
+	voice.volume_db = HEADROOM + linear_to_db(loudness(sound))
 	voice.play()

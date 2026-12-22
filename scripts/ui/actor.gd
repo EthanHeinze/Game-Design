@@ -1,6 +1,7 @@
 class_name Actor
 extends Control
-## A living figure: breathes, blinks and glances about when idle, and moves through poses when told to.
+## A living figure. When idle it holds still, blinks, and now and then does something from Habits. It moves
+## through poses when told to.
 ## Takes up the character's own box in a layout; weapons, hats and lunges draw outside it.
 ## The drawing and joints come from tools/paint; what the poses look like is in Poses.
 
@@ -39,9 +40,14 @@ var _calm := 1.0
 var _run := 0.0
 var _stride := 0.0
 var _blink_at := 0.0
-var _look := 0.0
-var _look_to := 0.0
-var _look_at := 0.0
+# The habit being acted out: its keys, which one is held, and for how much longer. Empty when still.
+var _habit := []
+var _key := 0
+var _held := 0.0
+var _last_habit := -1
+var _habit_in := 0.0
+## Nobody starts a habit before this, so that the figures on a screen take turns. Counted in seconds.
+static var _stage_free := 0.0
 var _squash := Vector2.ONE
 var _squash_speed := Vector2.ZERO
 var _spell: Tween
@@ -87,8 +93,9 @@ func setup(p_id: String, scale_factor: float) -> Actor:
 	# Nobody breathes in step.
 	_time = randf() * 30.0
 	_blink_at = randf_range(0.6, 4.0)
-	_look_at = randf_range(1.0, 5.0)
-	_rig.overlay(Poses.living(id, _time, 1.0, 0.0, 0.0, 0.0))
+	_wait_a_while(0.4)
+	_rig.pose(Poses.of(id, "idle"), PACE["idle"][0], PACE["idle"][1])
+	_rig.overlay(Poses.living(id, _time, 1.0, 0.0, 0.0))
 	_rig.settle()
 	_arrange()
 	resized.connect(_arrange)
@@ -120,15 +127,15 @@ func _process(delta: float) -> void:
 	_blink_at -= delta
 	if _blink_at < -0.13:
 		_blink_at = randf_range(1.6, 5.0) if randf() < 0.8 else 0.12 # now and then, twice
-	_look_at -= delta
-	if _look_at < 0.0:
-		_look_at = randf_range(1.2, 4.5)
-		_look_to = 0.0 if randf() < 0.5 else randf_range(-0.13, 0.12)
-	_look = lerpf(_look, _look_to, 1.0 - exp(-delta * 5.0))
-	var f: Array = FACES[pose]
+	if pose == "idle":
+		_fidget(delta)
+	var f: Array = FACES[pose].duplicate()
+	if _habit.size() > 0:
+		for i in 2:
+			f[i] = _habit[_key][3 + i] if _habit[_key].size() > 3 + i else f[i]
 	_rig.face["eyes"] = "shut" if f[0] == "open" and _blink_at < 0.0 else f[0]
 	_rig.face["mouth"] = f[1]
-	var life := Poses.living(id, _time, _calm, _run, _stride, _look)
+	var life := Poses.living(id, _time, _calm, _run, _stride)
 	if _crouch > 0.01 or _air > 0.01:
 		Poses.jumping(id, life, _crouch, _air, _rising)
 	_rig.face["crow"] = "fly" if life.has("flying") else "perch"
@@ -141,6 +148,52 @@ func _process(delta: float) -> void:
 	_arrange()
 
 
+## Waits, then acts out a habit: each key pose is reached quickly and held.
+func _fidget(delta: float) -> void:
+	if _habit.is_empty():
+		_habit_in -= delta
+		if _habit_in > 0.0 or _run > 0.05:
+			return
+		var now := Time.get_ticks_msec() / 1000.0
+		if now < _stage_free or Settings.still:
+			_habit_in = randf_range(0.2, 1.2)
+			return
+		var known: Array = Habits.LIST[id]
+		var pick := randi() % known.size()
+		if pick == _last_habit:
+			pick = (pick + 1) % known.size()
+		_last_habit = pick
+		_habit = Habits.keys(known[pick])
+		_key = -1
+		_held = 0.0
+		var length := 0.0
+		for k in _habit:
+			length += k[0]
+		_stage_free = now + length * 0.7 + 0.4
+	_held -= delta
+	if _held > 0.0:
+		return
+	_key += 1
+	if _key >= _habit.size():
+		_stand()
+		return
+	var k: Array = _habit[_key]
+	_held = k[0]
+	_rig.pose(Habits.over(id, k[1]), k[2], 0.72)
+
+
+## Back to standing still.
+func _stand() -> void:
+	_habit = []
+	_wait_a_while(1.0)
+	_rig.pose(Poses.of(id, "idle"), PACE["idle"][0], PACE["idle"][1])
+
+
+func _wait_a_while(times: float) -> void:
+	var span: Array = Habits.RESTLESS.get(id, Habits.WAIT)
+	_habit_in = randf_range(span[0], span[1]) * times
+
+
 func _arrange() -> void:
 	var feet := Vector2(size.x / 2, size.y)
 	_group.position = feet + _at
@@ -148,7 +201,6 @@ func _arrange() -> void:
 	var high := clampf(_lift / 90.0, 0.0, 1.0) + (0.25 if Poses.FLOATS.has(id) else 0.0)
 	if _halo != null:
 		_halo.position = feet + _at - Vector2(0, 82 * _unit) - _halo.size / 2
-		_halo.scale = Vector2.ONE * (1.0 + 0.06 * sin(_time * 2.3))
 		_shadow.visible = false # nothing that shines has one
 	_shadow.pivot_offset = _shadow.size / 2
 	_shadow.scale = Vector2.ONE * (1.0 - 0.35 * high)
@@ -156,7 +208,7 @@ func _arrange() -> void:
 	_shadow.modulate = Color(0.16, 0.12, 0.26, 0.62 * (1.0 - 0.55 * high) * _group.self_modulate.a)
 
 
-## "idle" goes back to breathing.
+## "idle" goes back to standing still.
 func set_pose(p: String) -> void:
 	if p == "down" and is_foe:
 		p = "hurt"
@@ -168,6 +220,8 @@ func set_pose(p: String) -> void:
 			"cast": stretch(Vector2(0.94, 1.07))
 			"down": stretch(Vector2(1.08, 0.88))
 	pose = p
+	_habit = []
+	_wait_a_while(1.0)
 	_rig.pose(Poses.of(id, p), PACE[p][0], PACE[p][1])
 	var from: float = _light.get_shader_parameter("grey") if _light.get_shader_parameter("grey") != null else 0.0
 	var grey := 0.55 if p == "down" else 0.0

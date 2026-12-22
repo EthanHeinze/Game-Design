@@ -34,6 +34,9 @@ func _ready() -> void:
 	theme = Kit.tooltip_theme()
 	# Not to see through the window: only this gives CanvasGroup, which draws the figures, smooth edges.
 	get_viewport().transparent_bg = true
+	Settings.read()
+	if Settings.fullscreen and not OS.has_feature("web") and Settings.can_fullscreen():
+		Settings.set_fullscreen(true)
 	add_child(Sfx.new())
 	_place = Place.new()
 	add_child(_place)
@@ -46,8 +49,20 @@ func _ready() -> void:
 	add_child(finish)
 	finish.add_child(_shader_rect(FINISH))
 	while true:
+		SettingsPanel.to_title = Callable()
 		await _title_screen()
+		SettingsPanel.to_title = func(): get_tree().reload_current_scene()
 		await _play_run()
+
+
+## Escape opens and closes the settings, and F11 fills the screen. In a browser F11 is the browser's own.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	if event.is_action("ui_cancel"):
+		SettingsPanel.open(self)
+	elif event.keycode == KEY_F11 and not OS.has_feature("web"):
+		Settings.set_fullscreen(not Settings.is_fullscreen())
 
 
 func _shader_rect(shader: Shader) -> ColorRect:
@@ -278,7 +293,7 @@ func _top_bar() -> Control:
 	h.get_child(-1).custom_minimum_size.y = 36
 	h.add_child(deck_button)
 	_deck_button = deck_button
-	h.add_child(Kit.sound_button())
+	h.add_child(Kit.settings_button())
 	return p
 
 
@@ -353,19 +368,11 @@ func _title_screen() -> void:
 			b.custom_minimum_size.y = 56
 			b.add_theme_font_size_override("font_size", 23)
 		buttons.position = Vector2(72, 676 - 68 * buttons.get_child_count())
-		var corner := Kit.sound_button()
+		var corner := Kit.settings_button()
 		_host.add_child(corner)
 		corner.position = Vector2(1280 - 20 - corner.custom_minimum_size.x, 20)
 		_arrive(v)
 		_arrive(buttons)
-		# Once it has landed, the title drifts gently.
-		var drift := title.create_tween()
-		drift.tween_interval(0.6)
-		drift.tween_callback(func():
-			var m := Motion.of(title)
-			var tw := title.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-			tw.tween_property(m, "offset", Vector2(0, -7), 1.8)
-			tw.tween_property(m, "offset", Vector2.ZERO, 1.8))
 		match await chosen:
 			"continue":
 				run = saved

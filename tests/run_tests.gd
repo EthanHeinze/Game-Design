@@ -416,8 +416,15 @@ func test_art() -> void:
 			for part in Poses.SPECIAL[id][pose]:
 				if part != "root" and not part in parts and not part in Poses.EVERYBODY["down"]:
 					bad.append("%s: %s moves a %s they haven't got" % [id, pose, part])
-		if not Poses.MANNER.has(id):
-			bad.append("%s: no way of standing still" % id)
+		if not Habits.LIST.has(id):
+			bad.append("%s: nothing to do while they wait" % id)
+			continue
+		var stands: Dictionary = Habits.STANCE.get(id, {})
+		for habit in Habits.LIST[id]:
+			for key in Habits.keys(habit):
+				for part in key[1].keys() + stands.keys():
+					if part != "root" and not part in parts:
+						bad.append("%s: a habit moves a %s they haven't got" % [id, part])
 	var intro := Story.INTRO.map(func(page): return page["art"]).filter(func(a): return not a in ["PARTY", "CHOICE"])
 	for art in Story.EVENT_ART.values() + intro:
 		var path: String = art.replace("people/", "rigs/")

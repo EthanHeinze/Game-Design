@@ -154,7 +154,7 @@ func _beat(t: float) -> float:
 	var waiting := 0
 	for e in _queue:
 		waiting += int(e["type"] == "card")
-	return t / (1.0 + 0.6 * mini(waiting, 3))
+	return t / (1.0 + 0.6 * mini(waiting, 3)) / Settings.SPEEDS[Settings.speed]
 
 
 func _wait(t: float) -> void:
@@ -624,6 +624,8 @@ func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.
 
 
 func _shake(amount: float) -> void:
+	if not Settings.shake or Settings.still:
+		return
 	Place.jolt(Vector2(amount * 1.6, amount * 0.5))
 	var rest: Vector2 = stage.get_meta("rest", stage.position)
 	stage.set_meta("rest", rest) # a second blow may land while it is still moving

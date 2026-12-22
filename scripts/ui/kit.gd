@@ -112,22 +112,17 @@ static func button(text: String, pressed: Callable, width := 170, sound := "clic
 	return b
 
 
-## Turns all sound off and on.
-static func sound_button() -> Button:
+## Opens the settings, from any screen.
+static func settings_button() -> Button:
 	var b := button("", func(): pass, 44)
+	b.pressed.connect(func(): SettingsPanel.open(b))
 	b.custom_minimum_size.y = 44
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wear(b, "disc", 9)
-	var show_state := func():
-		b.icon = load("res://assets/icons/sound_%s.png" % ("off" if Sfx.muted else "on"))
-		b.tooltip_text = "Sound is %s" % ("off" if Sfx.muted else "on")
-	show_state.call()
-	b.pressed.connect(func():
-		Sfx.set_muted(not Sfx.muted)
-		show_state.call()
-		Sfx.play("confirm"))
+	b.icon = load("res://assets/icons/gear.png")
+	b.tooltip_text = "Settings"
 	return b
 
 

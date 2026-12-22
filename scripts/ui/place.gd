@@ -21,8 +21,12 @@ const REACH := 15.0 # how far the nearest things may slide
 ## Fights look further down, so that the ground in the picture reaches the fighters' feet.
 const DOWN := 184.0
 const PAN := 1.1
+const GUST_EVERY := 13.0
+const GUST_LASTS := 3.6
 
 static var _me: Place
+## The wind, from 0 to 1. Most of the time there is none, and then a gust goes through everything at once.
+static var gust := 0.0
 
 var here := ""
 var _picture: TextureRect
@@ -180,12 +184,15 @@ static func jolt(v: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	var want := Vector2(sin(_time * 0.11), sin(_time * 0.17) * 0.3) * 4.0
-	if not Sfx.on_touch(): # a look round with the pointer
+	var day := fmod(_time, GUST_EVERY)
+	gust = 0.0 if Settings.still else smoothstep(0.0, 0.7, day) * (1.0 - smoothstep(1.4, GUST_LASTS, day))
+	var want := Vector2.ZERO
+	if not Sfx.on_touch() and not Settings.still: # a look round with the pointer
 		var m := get_viewport().get_mouse_position() / Vector2(1280, 720) - Vector2(0.5, 0.5)
 		want -= m.clamp(Vector2(-0.5, -0.5), Vector2(0.5, 0.5)) * Vector2(14, 6)
 	_push = _push.lerp(Vector2.ZERO, 1.0 - exp(-delta * 7.0))
 	_lean = _lean.lerp(want, 1.0 - exp(-delta * 2.0))
 	if _picture != null:
+		_picture.material.set_shader_parameter("wind", gust)
 		var at := (_lean + _push) * 1.5
 		_picture.material.set_shader_parameter("lean", at.clamp(Vector2(-REACH, -9), Vector2(REACH, 9)))

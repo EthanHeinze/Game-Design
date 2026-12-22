@@ -38,6 +38,8 @@ var _shown := {}
 var _plates := {}
 ## True from End Turn until the enemy has finished acting on screen.
 var _enemy_acting := false
+## End Turn has been pressed once, and is waiting to be pressed again. See Settings.ask.
+var _asked := false
 ## What happens if the turn ends now, from CombatState.preview_turn(). {} while the enemy is acting.
 var _forecast := {}
 ## Damage of the card under the pointer, shown on the enemy's bar.
@@ -121,7 +123,7 @@ func _build_layout() -> void:
 	top.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
-	top.add_child(Kit.sound_button())
+	top.add_child(Kit.settings_button())
 	_piles_label = Kit.painted("", 16, Kit.CREAM, false)
 	top.add_child(_piles_label)
 
@@ -392,6 +394,8 @@ func _refresh_controls() -> void:
 
 
 func _refresh_hand() -> void:
+	if _asked:
+		_dont_ask() # they have done something else instead
 	for card in _views.keys():
 		if not card in combat.hand:
 			_let_go(card)
@@ -582,9 +586,24 @@ func _on_ally_clicked(u: Unit) -> void:
 	_refresh_units()
 
 
+## True while there is a card that could still be paid for.
+func _could_still_play() -> bool:
+	return range(combat.hand.size()).any(combat.can_play)
+
+
+func _dont_ask() -> void:
+	_asked = false
+	_end_turn_button.text = "End Turn"
+
+
 func _on_end_turn() -> void:
 	if _enemy_acting:
 		return
+	if Settings.ask and not _asked and _could_still_play():
+		_asked = true
+		_end_turn_button.text = "Sure?"
+		return
+	_dont_ask()
 	_selected = -1
 	_enemy_acting = true
 	if not _views.is_empty():

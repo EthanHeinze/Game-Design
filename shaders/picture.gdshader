@@ -4,6 +4,7 @@ render_mode unshaded;
 
 uniform sampler2D map : filter_linear;
 uniform vec2 lean = vec2(0.0); // how far the view has moved, in pixels
+uniform float wind = 0.0; // 0 when the air is still, up to 1 in a gust
 uniform float shade = 0.2; // the shadows of clouds crossing the ground
 uniform vec4 shade_color : source_color = vec4(0.45, 0.50, 0.72, 1.0);
 uniform vec2 size = vec2(1280.0, 910.0);
@@ -27,8 +28,8 @@ void fragment() {
 	float sky = max(0.0, 1.0 - m.b * 2.0 - 0.02);
 	vec2 px = uv * size;
 	vec2 off = -lean * m.r;
-	// Gusts cross from left to right; leaves inside them shiver.
-	float gust = 0.35 + 0.65 * noise(vec2(px.x * 0.004 - t * 0.55, t * 0.12));
+	// Gusts cross from left to right, and leaves inside them shiver. Between gusts they hold still.
+	float gust = wind * 1.4 * noise(vec2(px.x * 0.004 - t * 0.55, t * 0.12));
 	off += m.g * gust * vec2(sin(t * 1.5 + px.x * 0.021 + px.y * 0.013) * 2.6 + sin(t * 3.7 + px.x * 0.11 + px.y * 0.07) * 0.8,
 		sin(t * 1.9 + px.x * 0.034) * 1.1);
 	// Clouds take a minute to cross a hand's width, and swell as they go.

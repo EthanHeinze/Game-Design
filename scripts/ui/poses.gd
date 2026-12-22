@@ -7,7 +7,6 @@ extends RefCounted
 const ZERO := [0.0, 0.0, 0.0]
 
 const EVERYBODY := {
-	"idle": {},
 	"windup": {"root": [-0.03, -7.0, 3.0], "torso": [-0.12, -0.20], "head": [0.10, 0.0], "arm_b": [-0.95, -0.55], "arm_f": [0.45, 0.35],
 		"leg_b": [-0.22, 0.35], "leg_f": [0.26, 0.10]},
 	"strike": {"root": [0.05, 9.0, 1.0], "torso": [0.20, 0.30], "head": [-0.18, 0.0], "arm_b": [0.32, 0.10], "arm_f": [0.85, -0.30],
@@ -130,96 +129,68 @@ const SPECIAL := {
 	},
 }
 
-## Everyone's way of standing still: tempo, then how much they breathe, bob on their feet and gesture.
-const MANNER := {
-	"warden": [0.85, 1.2, 0.0, 0.6], "striker": [1.7, 0.7, 1.6, 1.0], "mender": [1.1, 0.8, 0.0, 0.8], "hexer": [1.35, 0.8, 0.3, 1.2],
-	"runesmith": [0.75, 1.5, 0.0, 0.6], "bard": [2.1, 0.7, 2.0, 1.3], "duelist": [0.9, 0.6, 0.0, 0.4], "keeper": [1.0, 1.0, 0.0, 0.8], "sexton": [0.8, 0.9, 0.0, 0.5],
-	"scarecrow": [0.7, 1.4, 0.0, 1.6], "hound": [2.3, 1.0, 0.0, 0.5], "bellringer": [0.8, 1.0, 0.0, 0.7], "colossus": [0.5, 1.0, 0.0, 0.7],
-	"ink_wraith": [0.9, 1.2, 0.0, 1.8], "paper_moth": [1.2, 0.6, 0.0, 0.5], "chained_tome": [1.5, 0.7, 0.0, 0.5], "archivist": [1.0, 0.8, 0.0, 2.2],
-	"court_knight": [0.8, 1.0, 0.0, 0.5], "mirror_jester": [2.2, 1.1, 2.0, 2.4], "executioner": [0.7, 1.7, 0.0, 0.5], "princess": [1.2, 0.8, 0.0, 1.2], "queen": [0.7, 0.8, 0.0, 0.6], "odile": [0.8, 0.9, 0.0, 1.4],
-}
 ## Who never touches the ground, and how high they ride up and down.
-const FLOATS := {"ink_wraith": 6.0, "paper_moth": 11.0, "chained_tome": 7.0, "odile": 7.0, "princess": 3.0}
+const FLOATS := {"ink_wraith": 4.0, "paper_moth": 8.0, "chained_tome": 4.0, "odile": 5.0, "princess": 0.0}
 
 
 static func of(id: String, pose: String) -> Dictionary:
+	if pose == "idle":
+		return Habits.STANCE.get(id, {})
 	return SPECIAL.get(id, {}).get(pose, EVERYBODY[pose])
 
 
-## What a figure does at time `t` on top of its pose. `calm` is 1 at rest and less in the middle of a
-## blow, `run` is 0 to 1, and `stride` counts steps.
-static func living(id: String, t: float, calm: float, run: float, stride: float, look: float) -> Dictionary:
-	var m: Array = MANNER[id]
-	var b: float = t * m[0] * 2.4
-	var breath: float = sin(b) * m[1] * calm
-	var late: float = sin(b - 0.7) * m[1] * calm
-	var hand: float = sin(b * 0.5 + 1.0) * m[3] * calm
+## What never stops, laid over the pose at time `t`: running, floating, and things that would fall if they did.
+## Everything else about standing about is in Habits. `calm` is 1 at rest and less in the middle of a blow,
+## `run` is 0 to 1, and `stride` counts steps.
+static func living(id: String, t: float, calm: float, run: float, stride: float) -> Dictionary:
 	var o := {}
 	var bob: float = -absf(sin(stride)) * 9.0 * run
 	if FLOATS.has(id):
-		bob = sin(b * 0.6) * FLOATS[id]
+		bob = sin(t * 0.9) * FLOATS[id]
 	o["root"] = [run * 0.10, 0.0, bob]
-	# Those who can't keep still bounce from the knees up. Their feet stay where they are.
-	o["torso"] = [0.012 * breath + run * 0.14 + 0.012 * sin(b * 0.5) * m[2] * calm, 0.030 * breath, 0.0, 1.1 * sin(b) * m[2] * calm]
-	o["head"] = [-0.022 * late + look * calm - run * 0.12, 0.0, 0.0, -0.7 * late]
-	o["arm_b"] = [-0.030 * late + 0.035 * hand + run * sin(stride + PI) * 0.4, 0.045 * late]
-	o["arm_f"] = [0.035 * late + 0.025 * hand + run * sin(stride) * 0.7, -0.055 * late]
+	# Only the chest breathes, and hardly enough to see.
+	o["torso"] = [run * 0.14, 0.008 * sin(t * 1.7) * calm, 0.0, 0.0]
+	o["head"] = [-run * 0.12, 0.0]
+	o["arm_b"] = [run * sin(stride + PI) * 0.4, 0.0]
+	o["arm_f"] = [run * sin(stride) * 0.7, 0.0]
 	if run > 0.01 and not FLOATS.has(id):
 		o["leg_b"] = [sin(stride) * 0.85 * run, maxf(0.0, cos(stride)) * 0.95 * run]
 		o["leg_f"] = [sin(stride + PI) * 0.85 * run, maxf(0.0, -cos(stride)) * 0.95 * run]
 	match id:
-		"striker":
-			o["torso"][0] += 0.035
-		"mender":
-			o["torso"][1] += 0.16 # she stoops
-		"bard":
-			o["arm_f"] = [0.10 * sin(t * 6.3) * calm, 0.12 * sin(t * 6.3 + 0.6) * calm]
-			o["head"][0] += 0.05 * sin(t * 3.15) * calm
+		"hexer": # the diary never quite stops burning
+			o["flame"] = [0.05 * sin(t * 6.1), 0.12 * sin(t * 8.3)]
 		"keeper":
-			o["pet"] = [0.0, 0.0, 0.0, -absf(sin(stride)) * 7.0 * run - 0.6 * sin(t * 4.0)]
-			o["pet_head"] = [0.07 * sin(t * 1.1) * calm + maxf(0.0, sin(t * 0.7)) * 0.03 * sin(t * 19.0), 0.0]
-			o["pet_tail"] = [0.10 * sin(t * 7.0), 0.12 * sin(t * 7.0 - 0.8)]
+			o["pet"] = [0.0, 0.0, 0.0, -absf(sin(stride)) * 7.0 * run]
 		"scarecrow":
 			_crow(o, t, 1.0 - clampf((calm - 0.35) / 0.55, 0.0, 1.0))
-			o["arm_b"][1] += 0.10 * sin(t * 1.4)
-			o["arm_f"][1] -= 0.10 * sin(t * 1.4 + 0.8)
 		"hound":
-			o["torso"][1] = 0.02 * sin(b * 1.5) * calm
-			o["tail"] = [0.16 * sin(t * 5.2), 0.22 * sin(t * 5.2 - 0.9)]
-			o["ear_f"] = [0.0, 0.12 * sin(t * 1.9)]
 			for leg in [["leg_ff", 0.0], ["leg_fb", 0.5], ["leg_bf", 2.7], ["leg_bb", 3.2]]:
 				o[leg[0]] = [sin(stride + leg[1]) * 0.9 * run, cos(stride + leg[1]) * 0.35 * run]
-		"colossus":
-			o["fore_b"] = [0.04 * late, 0.0]
-			o["fore_f"] = [-0.04 * late, 0.0]
-			o["bird"] = [0.10 * signf(sin(t * 1.3)) * smoothstep(0.7, 0.8, absf(sin(t * 1.3))), 0.0, 0.0, -absf(sin(t * 5.0)) * 2.0]
-		"paper_moth":
-			var flap := sin(t * 5.4) * (0.35 + 0.65 * calm)
-			var after := sin(t * 5.4 - 0.8) * (0.35 + 0.65 * calm)
-			o["wing_b"] = [0.24 * flap, 0.36 * after]
-			o["wing_f"] = [-0.24 * flap, -0.36 * after]
-			o["wing_low_b"] = [0.15 * after, 0.24 * after]
-			o["wing_low_f"] = [-0.15 * after, -0.24 * after]
-			o["root"][2] += 4.0 * sin(t * 5.4 + 1.2)
-		"chained_tome":
-			o["tongue"] = [0.10 * sin(t * 2.2), 0.18 * sin(t * 2.2 - 0.9)]
-			o["torso"][0] += 0.03 * sin(t * 1.3)
-		"archivist":
-			o["arm_b2"] = [0.06 * sin(t * 1.9), 0.09 * sin(t * 1.9 - 0.5)]
-			o["arm_f2"] = [0.06 * sin(t * 1.6 + 2.0), 0.09 * sin(t * 1.6 + 1.5)]
+		"colossus": # the bird on his shoulder: two hops, and a long look round
+			var day := fmod(t, 6.0)
+			var hop := absf(sin(day * PI / 0.22)) if day < 0.44 else 0.0
+			o["bird"] = [0.12 if fmod(t, 12.0) < 6.0 else -0.08, 0.0, 0.0, -3.5 * hop]
+		"paper_moth": # a few quick beats, and then a glide
+			var day := fmod(t, 3.4)
+			var beating := smoothstep(0.0, 0.15, day) * (1.0 - smoothstep(1.5, 1.75, day))
+			var flap := sin(day * 13.0) * beating
+			var after := sin(day * 13.0 - 0.8) * beating
+			o["wing_b"] = [0.30 * flap - 0.10 * (1.0 - beating), 0.40 * after]
+			o["wing_f"] = [-0.30 * flap + 0.10 * (1.0 - beating), -0.40 * after]
+			o["wing_low_b"] = [0.18 * after, 0.26 * after]
+			o["wing_low_f"] = [-0.18 * after, -0.26 * after]
+			# It climbs while it beats and sinks while it glides.
+			o["root"][2] = lerpf(8.0, -8.0, smoothstep(0.1, 1.7, day)) + 16.0 * smoothstep(1.7, 3.4, day)
 		"mirror_jester":
-			o["torso"][0] += 0.05 * sin(t * 2.6)
 			for i in 2: # one over each hand, up and down and round
 				var a := t * 2.6 + i * PI / 2.0
 				o["knife_%d" % i] = [a * 2.0, 0.0, 4.0 * sin(a), 14.0 - 46.0 * absf(sin(a))]
-		"queen", "princess":
-			o["light"] = [0.0, 0.0, 0.0, 2.5 * sin(t * 1.4)]
-		"odile":
+		"odile": # her pages hang in the air, and drift
 			for i in 8:
-				o["page_%d" % i] = [0.22 * sin(t * 0.9 + i * 1.9), 0.0, 10.0 * sin(t * 0.7 + i * 1.3), 13.0 * sin(t * 1.0 + i * 2.2)]
+				o["page_%d" % i] = [0.12 * sin(t * 0.35 + i * 1.9), 0.0, 5.0 * sin(t * 0.3 + i * 1.3), 8.0 * sin(t * 0.4 + i * 2.2)]
 		"ink_wraith":
 			for i in 5:
-				o["drop_%d" % i] = [0.0, 0.0, 6.0 * sin(t * 0.8 + i * 1.7), 11.0 * sin(t * 1.2 + i * 2.4)]
+				o["drop_%d" % i] = [0.0, 0.0, 0.0, 7.0 * sin(t * 0.7 + i * 2.4)]
 	return o
 
 

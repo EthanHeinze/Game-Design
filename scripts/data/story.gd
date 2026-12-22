@@ -139,13 +139,13 @@ const EVENTS := {
 }
 
 const ENDINGS := {
-	"dawn": {"name": "The Long Morning", "art": "people/mender",
+	"dawn": {"name": "The Long Morning", "place": "dawn",
 		"text": "The staff goes dark. Odile sits down on the steps of the throne, a small old woman in an apron, and behind you the hall is full. Everyone you released has come to stand there, faint as breath on glass.\n\nOne by one, they tell her their names, and she writes them down.\n\n\"And hers?\" says Bram.\n\nThe pen stops.\n\n\"Maren,\" says the Queen. \"Her name was Maren. She was funny.\"\n\nAnd Odile, at last, lets it hurt. Across Vael, people stop in the middle of the road, and look at each other, and know who they are.",
 		"tail": "It hurts. It's supposed to."},
-	"road": {"name": "The Road Home", "art": "people/mender",
+	"road": {"name": "The Road Home", "place": "dawn",
 		"text": "The light goes out of the staff, and Odile folds up quietly, like someone finally allowed to sleep. The Queen takes off her cloak and puts it over her. Nobody knows what to say about that.\n\nThe spell breaks badly. Some people come back. Some come back in pieces. Some are only a warm chair and an open door.\n\nYou still carry the ones you bound. On the way home you try to work out who they were, so that you can tell somebody.",
 		"tail": "You remember most of it. Release more spirits to find another ending."},
-	"crown": {"name": "The New Crown", "art": "people/odile",
+	"crown": {"name": "The New Crown", "place": "rite",
 		"text": "Odile looks at everything you're carrying: all those voices, pressed small and useful.\n\n\"Oh,\" she says, almost kindly. \"You too.\"\n\nWhen she falls, the violet light has to go somewhere. It knows you already. It's quiet in here, and nothing hurts, and there are some strangers standing next to you who seem upset about something.\n\nThe throne is very comfortable.",
 		"tail": "You won. Bind fewer spirits to find another ending."},
 }

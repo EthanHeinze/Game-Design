@@ -162,7 +162,7 @@ func _build_enemy() -> Control:
 	v.add_child(headroom)
 	_enemy_actor = Actor.new().setup(combat.enemy.id, 5)
 	v.add_child(_enemy_actor)
-	var plate := Kit.panel(Kit.PAPER_THIN, 8)
+	var plate := Kit.panel(Kit.PAPER, 8)
 	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(plate)
 	var inner := Kit.vbox(3)
@@ -195,7 +195,7 @@ func _build_plate(u: Unit) -> Control:
 	whole.add_child(actor)
 	if not u.is_alive():
 		actor.set_pose("down")
-	var panel := Kit.panel(Kit.PAPER_THIN, 8)
+	var panel := Kit.panel(Kit.PAPER, 8)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	whole.add_child(panel)
 	var inner := Kit.vbox(3)
@@ -230,7 +230,7 @@ func _refresh_plate(u: Unit) -> void:
 
 	p["marker"].text = "Choose" if choosing else ("Incoming %d" % combat.intent_damage(u) if in_danger else " ")
 	p["marker"].add_theme_color_override("font_color", Kit.SUNNY if choosing else Kit.CORAL)
-	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER_THIN, 8))
+	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER, 8))
 	p["whole"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
 	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
 	p["name"].add_theme_color_override("font_color", Kit.TEXT if shown.is_alive() else Kit.DIM)

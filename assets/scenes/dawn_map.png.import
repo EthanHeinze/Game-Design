@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dr2dfrngq5spe"
-path="res://.godot/imported/panel.png-3b9543c06792d57fdee8f168520a6a81.ctex"
+uid="uid://bfkhl1t5kifrk"
+path="res://.godot/imported/dawn_map.png-36f786c2c4cdc40942b30bd574c0434e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/panel.png"
-dest_files=["res://.godot/imported/panel.png-3b9543c06792d57fdee8f168520a6a81.ctex"]
+source_file="res://assets/scenes/dawn_map.png"
+dest_files=["res://.godot/imported/dawn_map.png-36f786c2c4cdc40942b30bd574c0434e.ctex"]
 
 [params]
 

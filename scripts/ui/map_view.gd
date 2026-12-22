@@ -14,7 +14,8 @@ const HINTS := {
 	"shop": "Buy cards, remove cards, or pay for a hot meal.",
 	"boss": "The end of this act. A party member also learns a trait.",
 }
-const ROOM := Vector2(68, 62)
+const BOOT := preload("res://assets/icons/boot.png")
+const ROOM := Vector2(76, 76)
 const COLUMN_TIME := 0.07
 const WALK_TIME := 0.42
 
@@ -28,7 +29,7 @@ var _walked := 0.0
 
 func setup(run: RunState) -> MapView:
 	_run = run
-	custom_minimum_size = Vector2(1220, 360)
+	custom_minimum_size = Vector2(1220, 468)
 	var open := run.open_lanes()
 	for c in RunState.COLUMNS:
 		for l in RunState.LANES:
@@ -60,25 +61,20 @@ func _walk(lane: int) -> void:
 
 
 func _center(c: int, l: int) -> Vector2:
-	return Vector2(100 + c * 204, 52 + l * 118)
+	return Vector2(224 + c * 158, 52 + l * 151)
 
 
 func _add_room(room: Dictionary, c: int, l: int, can_enter: bool, here: bool) -> void:
 	var b := Button.new()
-	b.icon = load("res://assets/icons/%s.png" % ICONS[room["type"]])
+	b.icon = load("res://assets/icons/%s.png" % ("boot" if here else ICONS[room["type"]]))
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.size = ROOM
 	b.position = _center(c, l) - ROOM / 2
 	b.disabled = not can_enter
 	b.tooltip_text = HINTS[room["type"]]
-	var normal := Kit.panel_box(Kit.PAPER_LIT if can_enter or here else Kit.PAPER_THIN, 7)
-	var hover := Kit.panel_box(Kit.PAPER_LIT, 3)
-	for state in ["normal", "disabled"]:
-		b.add_theme_stylebox_override(state, normal)
-	for state in ["hover", "pressed"]:
-		b.add_theme_stylebox_override(state, hover)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	Kit.wear(b, "disc", 16)
+	b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
 	b.add_theme_color_override("icon_disabled_color", Color.WHITE)
 	Motion.liven(b, "click", 1.12)
 	b.pressed.connect(_walk.bind(l))
@@ -91,8 +87,10 @@ func _add_room(room: Dictionary, c: int, l: int, can_enter: bool, here: bool) ->
 	if title == "":
 		title = FoeLibrary.FOES[room["id"]]["name"]
 	var name_l := Kit.label("You are here" if here else title, 16, Kit.GOLD if can_enter or here else Kit.DIM, true)
-	name_l.size = Vector2(196, 20)
-	name_l.position = _center(c, l) + Vector2(-98, ROOM.y / 2 + 2)
+	name_l.size = Vector2(170, 20)
+	name_l.position = _center(c, l) + Vector2(-85, ROOM.y / 2 + 1)
+	name_l.add_theme_constant_override("outline_size", 6)
+	name_l.add_theme_color_override("font_outline_color", Color(0.97, 0.91, 0.78, 0.85))
 	add_child(name_l)
 	name_l.modulate.a = 0.0
 	name_l.create_tween().tween_property(name_l, "modulate:a", 1.0, 0.2).set_delay(0.2 + c * COLUMN_TIME)
@@ -122,9 +120,8 @@ func _draw() -> void:
 		var at := from.lerp(to, _walked)
 		var step := Vector2(0, -absf(sin(_walked * PI * 4.0)) * 9.0)
 		_draw_trail(from, to, _walked, Kit.DANGER, 5.0)
-		draw_circle(at + Vector2(0, 7), 7.0, Color(Kit.INK, 0.25))
-		draw_circle(at + step, 11.0, Kit.INK, true, -1.0, true)
-		draw_circle(at + step, 8.5, Kit.SUNNY, true, -1.0, true)
+		draw_circle(at + Vector2(0, 14), 9.0, Color(Kit.INK, 0.25))
+		draw_texture_rect(BOOT, Rect2(at + step - Vector2(20, 26), Vector2(40, 40)), false)
 
 
 ## A line of brush dabs that wanders a little on its way, like a path on a hand-drawn map.

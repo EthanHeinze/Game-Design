@@ -1,16 +1,14 @@
 """Paper, card faces and portraits."""
-import math
 import os
 
 import numpy as np
-import skia
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
-from ink import INK, Pen, both, col, curve, light_of, linear, minus, mix, moved, oval, paint, pixels, poly, rrect, shadow_of, surface
+import sheets
+from ink import Pen, curve, pixels, surface
 from rig import ROOT
 
-PAPER = (250, 241, 218)
 MEMBERS = {
     "warden": (84, 124, 178), "striker": (204, 88, 74), "mender": (112, 156, 100), "hexer": (134, 100, 168),
     "runesmith": (206, 140, 74), "bard": (222, 126, 148), "duelist": (124, 150, 184), "keeper": (150, 156, 84),
@@ -25,84 +23,96 @@ def save(a, *path):
     im.save(full)
 
 
-def grain(w, h, seed, soft=1.2):
-    r = np.random.default_rng(seed)
-    n = ndimage.gaussian_filter(r.normal(0, 1, (h, w)), soft) + 0.6 * ndimage.gaussian_filter(r.normal(0, 1, (h, w)), (0.5, 5))
-    return n / n.std()
+MENUS = os.path.join(os.path.dirname(__file__), "pictures", "menus")
 
 
-def washed(a, seed, amount=4.0, blotch=5.0):
-    """Paper tooth and the uneven pooling of watercolour."""
+def shaded(im, pad, blur, drop, strength=110):
+    """The picture with a soft shadow under it and `pad` pixels of room around it for that."""
+    out = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (48, 30, 40, 0))
+    fall = Image.new("L", out.size)
+    fall.paste(im.getchannel("A").point(lambda v: v * strength // 255), (pad, pad + drop))
+    out.putalpha(fall.filter(ImageFilter.GaussianBlur(blur)))
+    out.alpha_composite(im, (pad, pad))
+    return out
+
+
+def graded(im, light=1.0, warm=0.0, colour=1.0):
+    a = np.asarray(im).astype(np.float32)
+    grey = a[..., :3].mean(axis=2, keepdims=True)
+    a[..., :3] = (grey + (a[..., :3] - grey) * colour) * light + np.array([1.0, 0.72, 0.1]) * warm
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
+# Stretched to any size by scripts/ui/framed.gd, which has to know SHADOW and where the corners end.
+SHADOW = 12
+
+
+def frames():
+    a = np.asarray(Image.open(os.path.join(MENUS, "frames.webp")).convert("RGB")).astype(np.float32)
+    n = len(a) // 2
+
+    def cut(col, row, tall):
+        im = Image.fromarray(sheets.trimmed(sheets.off_paper(a[row * n:(row + 1) * n, col * n:(col + 1) * n], 12), 0))
+        return im.convert("RGBa").resize((round(im.width * tall / im.height), tall), Image.LANCZOS).convert("RGBA")
+
+    def put(im, name, drop=5):
+        save(shaded(im, SHADOW, 5, drop), "ui", f"{name}.png")
+
+    put(cut(0, 0, 400), "frame")
+    paper = cut(1, 0, 400)
+    put(paper, "paper")
+    # The same paper with the sun on it, and a golden edge.
+    rim = np.asarray(paper.getchannel("A")).astype(np.float32) / 255
+    inside = ndimage.gaussian_filter(np.pad(rim, 20), 7)[20:-20, 20:-20]
+    k = (np.clip((1 - inside) * 2.2, 0, 1) * 0.85)[..., None]
+    lit = np.asarray(graded(paper, 1.04, 6)).astype(np.float32)
+    lit[..., :3] = lit[..., :3] * (1 - k) + np.array([240, 168, 52]) * k
+    put(Image.fromarray(lit.clip(0, 255).astype(np.uint8)), "paper_lit")
+    pill, disc = cut(0, 1, 100), cut(1, 1, 200)
+    for state, how in {"normal": (1.0, 0, 1), "hover": (1.10, 12, 1.05), "pressed": (0.86, 0, 1), "disabled": (1.0, 0, 0.25)}.items():
+        drop = 1 if state == "pressed" else 5
+        put(graded(pill, *how), f"button_{state}", drop)
+        put(graded(disc, *how), f"disc_{state}", drop)
+
+
+def cards():
+    """456x624, shown at a third of that. The window is left clear for the portrait behind it."""
+    im = Image.open(os.path.join(MENUS, "card.webp")).convert("RGB").crop((273, 370, 1391, 2126))
+    # Our cards are wider for their height, so squeeze the plain middles of the window and the page.
+    rows = [(0, 180, 180), (180, 780, 418), (780, 860, 80), (860, 1560, 654), (1560, 1756, 196)]
+    tall = Image.new("RGB", (im.width, sum(r[2] for r in rows)))
+    y = 0
+    for top, end, now in rows:
+        tall.paste(im.crop((0, top, im.width, end)).resize((im.width, now), Image.LANCZOS), (0, y))
+        y += now
+    a = np.asarray(tall).astype(np.float32)
     h, w = a.shape[:2]
-    r = np.random.default_rng(seed)
-    pool = ndimage.gaussian_filter(r.normal(0, 1, (h, w)), max(6, min(h, w) / 9)); pool /= pool.std()
-    k = grain(w, h, seed + 1) * amount + pool * blotch
-    out = a.astype(np.float32); out[..., :3] = np.clip(out[..., :3] + k[..., None], 0, 255)
-    return out.astype(np.uint8)
 
+    def flat(x, y, limit):
+        """Everything of one colour around a point."""
+        near, _ = ndimage.label(np.abs(a - a[y, x]).max(axis=2) < limit)
+        return ndimage.binary_fill_holes(near == near[y, x])
 
-def wobbly(x, y, w, h, r, seed, amp):
-    """A rectangle cut out by hand."""
-    g = np.random.default_rng(seed); pts = []
-    def edge(ax, ay, bx, by, n):
-        for i in range(1, n):
-            t = i / n; pts.append((ax + (bx - ax) * t + g.normal(0, amp), ay + (by - ay) * t + g.normal(0, amp)))
-    def corner(cx, cy, a0):
-        for k in range(4):
-            a = math.radians(a0 + 30 * k); pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
-    corner(x + r, y + r, 180); edge(x + r, y, x + w - r, y, 6); corner(x + w - r, y + r, 270); edge(x + w, y + r, x + w, y + h - r, 7)
-    corner(x + w - r, y + h - r, 0); edge(x + w - r, y + h, x + r, y + h, 6); corner(x + r, y + h - r, 90); edge(x, y + h - r, x, y + r, 7)
-    return curve(pts)
-
-
-def panel(edge, seed, fill=PAPER, alpha=244, inner=True):
-    """A 96 px nine-slice: soft shadow, cream paper, a line of colour laid on with a brush."""
-    s = surface(96, 96); c = s.getCanvas(); p = Pen(c, 1.2)
-    b = rrect(5, 4, 86, 86, 11)
-    p.flat(moved(b, 0, 2.6), (70, 48, 60), 95, blur=2.6)
-    p.flat(b, fill, alpha)
-    c.drawPath(rrect(6.4, 5.4, 83.2, 83.2, 10), paint(edge, 235, 2.6))
-    c.drawPath(b, paint(mix(edge, INK, 0.75), 230, 1.1))
-    if inner:
-        c.drawPath(rrect(10.5, 9.5, 75, 75, 7), paint(edge, 90, 0.9))
-    return pixels(s)
-
-
-def button(fill, seed, down=0):
-    s = surface(96, 72); c = s.getCanvas(); p = Pen(c, 1.3)
-    b = rrect(5, 4 + down, 86, 58, 17)
-    p.flat(moved(b, 0, 5 - down), mix(fill, INK, 0.62), 255); p.flat(moved(b, 0, 7 - down), (60, 40, 50), 70, blur=2)
-    p.flat(b, fill)
-    c.save(); c.clipPath(b, skia.ClipOp.kIntersect, True)
-    pa = skia.Paint(AntiAlias=True, Shader=linear((0, 4), (0, 62), [(light_of(fill, 1.2), 210), (fill, 0), (shadow_of(fill), 80)], [0, 0.5, 1])); c.drawPaint(pa)
-    c.drawPath(rrect(8.5, 7.5 + down, 79, 51, 14), paint((255, 250, 226), 120, 1.4)); c.restore()
-    c.drawPath(b, paint(mix(fill, INK, 0.75), 255, 1.6))
-    return pixels(s)
-
-
-def card(member):
-    """304x416, shown at half size. The window is left clear for the portrait behind it."""
-    main = MEMBERS[member]
-    w, h = 304, 416
-    s = surface(w, h); c = s.getCanvas(); p = Pen(c, 2.4)
-    outer = wobbly(5, 4, w - 10, h - 11, 20, 3, 0.5)
-    p.flat(moved(outer, 0, 4), (60, 40, 50), 90, blur=3)
-    p.flat(outer, main)
-    c.save(); c.clipPath(outer, skia.ClipOp.kIntersect, True)
-    c.drawPaint(skia.Paint(AntiAlias=True, Shader=linear((0, 0), (w, h), [(light_of(main, 1.2), 170), (main, 0), (shadow_of(main), 170)], [0, 0.5, 1]))); c.restore()
-    p.flat(wobbly(17, 16, w - 34, h - 35, 12, 5, 0.6), PAPER)
-    a = washed(pixels(s), 9, 3.0, 3.5)
-    s2 = surface(w, h); c = s2.getCanvas(); c.drawImage(skia.Image.fromarray(a, colorType=skia.kRGBA_8888_ColorType), 0, 0); p = Pen(c, 2.4)
-    c.drawPath(outer, paint(mix(main, INK, 0.7), 255, 2.6)); c.drawPath(wobbly(17, 16, w - 34, h - 35, 12, 5, 0.6), paint(mix(main, INK, 0.5), 150, 1.6))
-    # a sprig in each bottom corner
-    for d, x in ((1, 28), (-1, w - 28)):
-        y = h - 34
-        c.drawPath(curve([(x, y), (x + d * 10, y - 5), (x + d * 22, y - 4)], False), paint(mix(main, INK, 0.25), 190, 1.8))
-        for k in range(3):
-            p.flat(oval(x + d * (6 + k * 7), y - 8 + k * 0.6, 4, 2.4, -d * 38), main, 200); p.flat(oval(x + d * (9 + k * 7), y + 1 - k, 3.6, 2.1, d * 34), light_of(main), 200)
-    window = wobbly(27, 26, w - 54, 142, 10, 7, 0.7)
-    c.drawPath(window, skia.Paint(AntiAlias=True, BlendMode=skia.BlendMode.kClear)); c.drawPath(window, paint(mix(main, INK, 0.6), 255, 3))
-    return pixels(s2)
+    window = ndimage.binary_dilation(flat(w // 2, 350, 26), iterations=2)
+    page = ndimage.binary_dilation(flat(w // 2, 1100, 26), iterations=3)
+    edge = Image.new("L", (w * 2, h * 2))
+    ImageDraw.Draw(edge).rounded_rectangle((2, 2, w * 2 - 3, h * 2 - 3), 72, fill=255)
+    alpha = np.asarray(edge.resize((w, h), Image.LANCZOS)) * (1 - ndimage.gaussian_filter(window.astype(np.float32), 1))
+    keep = ndimage.gaussian_filter(page.astype(np.float32), 1)[..., None]
+    grey = (a @ np.array([0.3, 0.59, 0.11]))[..., None] / 236
+    for member, main in MEMBERS.items():
+        c = np.array(main, np.float32)
+        wood = c * 1.02 * np.clip(grey, 0, 1) ** 1.25 + 34 * np.clip(grey - 0.93, 0, 1) / 0.07
+        out = np.dstack([a * keep + wood * (1 - keep), alpha]).clip(0, 255).astype(np.uint8)
+        small = Image.fromarray(out).convert("RGBa").resize((444, 608), Image.LANCZOS).convert("RGBA")
+        full = shaded(small, 6, 3, 3, 120).crop((0, 0, 456, 624))
+        # No shadow over the portrait.
+        b = np.asarray(full).copy()
+        clear = np.zeros((624, 456), bool)
+        clear[6:614, 6:450] = ndimage.binary_erosion(np.asarray(small.getchannel("A")) < 128, iterations=1)
+        clear[:30] = clear[590:] = False
+        b[clear, 3] = 0
+        save(b, "ui", f"card_{member}.png")
 
 
 def backing(member, w=512, h=296):
@@ -143,19 +153,13 @@ def portraits(name, im, fig, is_foe):
 
 
 def build(_):
-    for m in MEMBERS:
-        save(card(m), "ui", f"card_{m}.png")
+    cards()
+    frames()
     save(Image.fromarray(backing("curse")).convert("RGB").resize((384, 222)), "portraits", "curse.png")
-    save(panel((170, 146, 112), 1), "ui", "panel.png")
-    save(panel((222, 158, 62), 2, (255, 247, 222), 252), "ui", "panel_lit.png")
-    save(panel((170, 146, 112), 3, PAPER, 205, inner=False), "ui", "panel_thin.png")
-    for n, c, d in (("normal", (236, 174, 88), 0), ("hover", (248, 196, 108), 0), ("pressed", (216, 150, 72), 4), ("disabled", (206, 194, 176), 0)):
-        save(button(c, 4, d), "ui", f"button_{n}.png")
-    # the cost: a drop of sun
-    s = surface(96, 96); c = s.getCanvas(); p = Pen(c, 3)
-    p.flat(oval(48, 51, 38), (60, 40, 50), 100, blur=3); p.fill(oval(48, 47, 37), (244, 190, 84), 0.12, lit=0.07); c.drawPath(oval(48, 47, 29), paint((255, 240, 190), 170, 2.4)); save(pixels(s), "ui", "cost_gem.png")
     # soft things the lighting uses
     yy, xx = np.mgrid[0:128, 0:128]; d = np.hypot(xx - 63.5, yy - 63.5) / 63.5
     g = np.zeros((128, 128, 4), np.uint8); g[..., :3] = 255; g[..., 3] = (np.clip(1 - d, 0, 1) ** 2.2 * 255).astype(np.uint8); save(g, "ui", "glow.png")
     s = surface(24, 24); Pen(s.getCanvas()).flat(curve([(3, 13), (9, 6), (21, 9, 0), (13, 17)]), (255, 255, 255)); save(pixels(s), "ui", "petal.png")
+    page = sheets.thing("page_b")
+    save(page.resize((64, round(64 * page.height / page.width)), Image.LANCZOS), "ui", "page.png")
     return "ui"

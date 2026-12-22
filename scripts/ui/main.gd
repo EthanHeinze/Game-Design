@@ -9,6 +9,7 @@ const FINISH := preload("res://shaders/finish.gdshader")
 ## Where each act happens. See Place.
 const ACT_PLACES := ["fields", "archive", "crown"]
 const FADE := 0.16
+const NO_ART := "none"
 
 const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they go down you can't play their cards.\n\nYou get 3 Energy and 5 cards a turn. The enemy always shows its next move, so decide who to protect and when to hit back.\n\nRelay parts of a card only happen if the last card you played belonged to someone else. Passing the turn around the party is stronger than letting one person do everything.\n\nFour can fight at once. Heroes you meet beyond that wait at camp, and you can swap them in at any campfire. Each hero has items of their own, which work by themselves.\n\nWounds carry over between fights. Hover over any card to see what its keywords mean."
 
@@ -203,11 +204,11 @@ func _reveal() -> void:
 
 func _finale() -> void:
 	RunState.delete_save()
-	_place.go("valley")
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
-	await _story(ending["text"], ending["name"], ending["art"], "Continue", "release")
+	_place.go(ending["place"])
+	await _story(ending["text"], ending["name"], NO_ART, "Continue", "release")
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
-		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], "icons/star", "Back to the title")
+		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], NO_ART, "Back to the title")
 
 
 # ------------------------------------------------------------------ frame
@@ -329,30 +330,30 @@ func _title_screen() -> void:
 	var saved := RunState.load_run()
 	while true:
 		_new_screen()
-		_place.go("valley")
-		var v := Kit.vbox(16, true)
-		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_place.go("title")
+		# The name goes in the open sky, and the buttons on the grass below it.
+		var v := Kit.vbox(4)
+		v.position = Vector2(64, 54)
 		_host.add_child(v)
-		var title := Kit.title(Story.TITLE, 92)
+		var title := Kit.title(Story.TITLE, 100)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		v.add_child(title)
-		v.add_child(Kit.painted("A grieving queen is erasing her kingdom. Three people still remember it.", 22))
-		var row := Kit.hbox(24, true)
-		row.custom_minimum_size.y = 250
-		for id in ["warden", "striker", "mender", "queen"]:
-			var pic := Actor.new().setup(id, 5.4 if id != "queen" else 5.0)
-			pic.size_flags_vertical = Control.SIZE_SHRINK_END
-			row.add_child(pic)
-		v.add_child(row)
-		var buttons := Kit.hbox(16, true)
-		v.add_child(buttons)
+		v.add_child(Kit.painted("A grieving queen is erasing her kingdom.\nThree people still remember it.", 24, Kit.CREAM, false))
+		var buttons := Kit.vbox(12)
+		_host.add_child(buttons)
 		if saved != null:
-			buttons.add_child(Kit.button("Continue", _choose("continue"), 200, "confirm"))
-		buttons.add_child(Kit.button("New campaign", _choose("new"), 200, "confirm"))
-		buttons.add_child(Kit.button("How to play", _choose("help"), 200))
+			buttons.add_child(Kit.button("Continue", _choose("continue"), 250, "confirm"))
+		buttons.add_child(Kit.button("New campaign", _choose("new"), 250, "confirm"))
+		buttons.add_child(Kit.button("How to play", _choose("help"), 250))
+		for b in buttons.get_children():
+			b.custom_minimum_size.y = 56
+			b.add_theme_font_size_override("font_size", 23)
+		buttons.position = Vector2(72, 676 - 68 * buttons.get_child_count())
 		var corner := Kit.sound_button()
 		_host.add_child(corner)
 		corner.position = Vector2(1280 - 20 - corner.custom_minimum_size.x, 20)
 		_arrive(v)
+		_arrive(buttons)
 		# Once it has landed, the title drifts gently.
 		var drift := title.create_tween()
 		drift.tween_interval(0.6)
@@ -367,6 +368,7 @@ func _title_screen() -> void:
 				return
 			"new":
 				run = RunState.new_run()
+				_place.go("valley")
 				for i in Story.INTRO.size():
 					await _story(Story.INTRO[i], Story.TITLE, Story.INTRO_ART[i])
 				return
@@ -374,18 +376,21 @@ func _title_screen() -> void:
 				await _story(HOW_TO, "How to play", "icons/cards", "Got it")
 
 
-## One page of story. With no picture, the party stands beside the text.
+## One page of story. With no picture, the party stands beside the text. With NO_ART the place itself is
+## the picture, and the page keeps to the right of it.
 func _story(text: String, title: String, art := "", button := "Continue", sound := "page") -> void:
 	_new_screen()
 	Sfx.play(sound)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_host.add_child(center)
-	var p := Kit.panel(Kit.PAPER, 30)
+	var p := Kit.panel(Kit.FRAME, 28)
 	center.add_child(p)
 	var h := Kit.hbox(36)
 	p.add_child(h)
-	if art != "":
+	if art == NO_ART:
+		center.offset_left = 520
+	elif art != "":
 		h.add_child(Kit.illustration(art, 270))
 	else:
 		var col := Kit.vbox(16, true)
@@ -409,12 +414,10 @@ func _story(text: String, title: String, art := "", button := "Continue", sound 
 # ------------------------------------------------------------------ map
 
 func _map_screen() -> int:
-	var content := _frame()
-	var p := Kit.panel()
-	content.add_child(p)
+	var content := _frame(true, false, "table")
 	var map := MapView.new().setup(run)
 	map.room_picked.connect(func(lane): chosen.emit(lane))
-	p.add_child(map)
+	content.add_child(map)
 	return await chosen
 
 
@@ -423,7 +426,7 @@ func _map_screen() -> int:
 func _spirit_screen(foe_id: String, earned: int) -> String:
 	var foe: Dictionary = FoeLibrary.FOES[foe_id]
 	var content := _frame()
-	var sheet := Kit.panel(Kit.PAPER, 18)
+	var sheet := Kit.panel(Kit.FRAME, 14)
 	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(sheet)
 	var top := Kit.hbox(30, true)
@@ -615,7 +618,6 @@ func _last_page_screen() -> void:
 
 func _rest_screen() -> void:
 	var content := _frame(true, false, "camp")
-	content.add_child(Kit.picture("icons/fire_camp", 130))
 	content.add_child(Kit.painted("A fire, and nobody hunting you for a few hours.", 23))
 	var row := Kit.hbox(24, true)
 	content.add_child(row)
@@ -623,6 +625,7 @@ func _rest_screen() -> void:
 	row.add_child(Kit.choice("Practise", "Upgrade a card in your deck.", _choose("practise"), 380, not run.upgradable().is_empty(), "click"))
 	if not run.camp.is_empty():
 		content.add_child(Kit.button("Change the party", _choose("party"), 240))
+	content.add_child(Kit.picture("icons/fire_camp", 170)) # last, so that it stands on the ground
 	var pick: String = await chosen
 	if pick == "party":
 		await _camp_screen()
@@ -638,10 +641,10 @@ func _shop_screen() -> void:
 	var item: String = (run.item_choices() + [""])[0]
 	var refresh := false
 	while true:
-		var content := _frame(true, refresh)
+		var content := _beside_cart(_frame(true, refresh, "pedlar"), refresh)
 		refresh = true
 		content.add_child(Kit.painted("\"Silver's silver. I write down who I am every night, so mind you don't cheat me.\"", 20))
-		var row := Kit.hbox(20, true)
+		var row := Kit.hbox(16, true)
 		content.add_child(row)
 		for ware in stock:
 			var afford: bool = run.silver >= ware["price"]
@@ -655,12 +658,12 @@ func _shop_screen() -> void:
 			row.add_child(v)
 		if item != "":
 			var afford := run.silver >= RunState.PRICE_ITEM
-			var v := Kit.vbox(8, true)
-			v.add_child(Kit.item_icon(item, 72))
+			var v := Kit.hbox(14, true)
+			v.add_child(Kit.item_icon(item, 84))
 			v.add_child(Kit.choice("%s, for %s" % [ItemLibrary.ITEMS[item]["name"], PartyLibrary.MEMBERS[ItemLibrary.owner_of(item)]["person"]],
-				ItemLibrary.describe(item), _choose("item"), 330, afford, "level_up"))
+				ItemLibrary.describe(item), _choose("item"), 400, afford, "level_up"))
 			v.add_child(Kit.painted("%d silver" % RunState.PRICE_ITEM, 21, Kit.SUNNY if afford else Kit.CORAL))
-			row.add_child(v)
+			content.add_child(v)
 		var extras := Kit.hbox(16, true)
 		content.add_child(extras)
 		var remove := Kit.button("Remove a card (%d)" % run.remove_price(), _choose("remove"), 240)
@@ -692,6 +695,23 @@ func _shop_screen() -> void:
 			return
 
 
+## The pedlar's cart fills the left of the picture, so their wares go to the right of it.
+func _beside_cart(content: VBoxContainer, refresh: bool) -> VBoxContainer:
+	var h := Kit.hbox(0)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(h)
+	var cart := Kit.spacer()
+	cart.size_flags_horizontal = Control.SIZE_FILL
+	cart.custom_minimum_size.x = 470
+	h.add_child(cart)
+	var v := Kit.vbox(12, true)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	if not refresh:
+		_arrive.call_deferred(v)
+	return v
+
+
 func _event_screen(id: String) -> void:
 	var event: Dictionary = Story.EVENTS[id]
 	var art: String = Story.EVENT_ART[id]
@@ -714,7 +734,7 @@ func _event_screen(id: String) -> void:
 ## Something that happens on the road: a picture beside words. Returns the column for the choices.
 func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	var content := _frame()
-	var sheet := Kit.panel(Kit.PAPER, 14)
+	var sheet := Kit.panel(Kit.FRAME, 8)
 	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(sheet)
 	var h := Kit.hbox(36, true)
@@ -803,7 +823,7 @@ func _show_party() -> void:
 	scroll.add_child(grid)
 	for m in run.members + run.camp:
 		var info: Dictionary = PartyLibrary.MEMBERS[m["id"]]
-		var p := Kit.panel(Kit.PAPER_THIN if m.has("cards") else Kit.PAPER)
+		var p := Kit.panel(Kit.PAPER if m.has("cards") else Kit.FRAME)
 		grid.add_child(p)
 		var row := Kit.hbox(14)
 		p.add_child(row)
@@ -813,11 +833,11 @@ func _show_party() -> void:
 		lines.add_child(Kit.label("%s, the %s%s" % [info["person"], info["name"], " (at camp)" if m.has("cards") else ""], 22, Kit.GOLD))
 		lines.add_child(Kit.label("HP %d/%d" % [m["hp"], m["max_hp"]], 19))
 		for t in m["traits"]:
-			lines.add_child(Kit.prose("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]], 17, 460, Kit.DIM))
+			lines.add_child(Kit.prose("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]], 17, 446, Kit.DIM))
 		for id in m["items"]:
 			var item := Kit.hbox(8)
 			item.add_child(Kit.item_icon(id, 30))
-			item.add_child(Kit.prose("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)], 17, 424))
+			item.add_child(Kit.prose("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)], 17, 410))
 			lines.add_child(item)
 	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))
 

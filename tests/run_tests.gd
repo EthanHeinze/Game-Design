@@ -413,10 +413,13 @@ func test_art() -> void:
 					bad.append("%s: %s moves a %s they haven't got" % [id, pose, part])
 		if not Poses.MANNER.has(id):
 			bad.append("%s: no way of standing still" % id)
-	for art in Story.EVENT_ART.values() + Story.INTRO_ART + Story.ENDINGS.values().map(func(e): return e["art"]):
+	for art in Story.EVENT_ART.values() + Story.INTRO_ART:
 		var path: String = art.replace("people/", "rigs/")
 		if path != "" and not ResourceLoader.exists("res://assets/%s.png" % path):
 			bad.append("no picture %s" % art)
+	for e in Story.ENDINGS.values():
+		if not Place.FINE.has(e["place"]) or not ResourceLoader.exists("res://assets/scenes/%s.webp" % e["place"]):
+			bad.append("no place for %s" % e["name"])
 	check(bad.is_empty(), "everyone is painted and can move %s" % ", ".join(bad))
 	check(PartyLibrary.MEMBERS.keys().all(func(id): return BattleAnimator.HERO_STYLE.has(id)), "every member has an attack style")
 	check(FoeLibrary.FOES.keys().all(func(id): return BattleAnimator.FOE_STYLE.has(id)), "every foe has an attack style")

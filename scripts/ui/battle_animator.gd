@@ -300,7 +300,7 @@ func _on_bite(e: Dictionary) -> void:
 func _on_item(e: Dictionary) -> void:
 	var holder: Actor = heroes[e["holder"]]
 	item_used.emit(e["holder"], e["item"])
-	_number(ItemLibrary.ITEMS[e["item"]]["name"], holder, Kit.SUNNY, 24, 1.1, 34.0)
+	_number(ItemLibrary.ITEMS[e["item"]]["name"], holder, Kit.SUNNY, 24, 1.1, 72.0) # above "Incoming"
 	Sfx.play_varied("fx_sparkle")
 	if _attacker == null: # nobody is mid-swing, so any blow is the holder's own
 		_attacker = holder

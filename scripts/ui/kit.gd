@@ -2,9 +2,9 @@ class_name Kit
 extends RefCounted
 ## Shared look: colours and small widget builders used by every screen.
 
-const PAPER := preload("res://assets/ui/panel.png")
-const PAPER_LIT := preload("res://assets/ui/panel_lit.png")
-const PAPER_THIN := preload("res://assets/ui/panel_thin.png")
+const PAPER := preload("res://assets/ui/paper.png")
+const PAPER_LIT := preload("res://assets/ui/paper_lit.png")
+const FRAME := preload("res://assets/ui/frame.png") # for the one sheet a screen is about
 const TITLE_FONT := preload("res://assets/fonts/KaiseiDecol-Bold.ttf")
 
 # Inks, for writing on paper.
@@ -29,14 +29,26 @@ static func panel(tex: Texture2D = PAPER, padding := 14) -> PanelContainer:
 	return p
 
 
-static func panel_box(tex: Texture2D, padding := 14) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.set_texture_margin_all(16)
+static func panel_box(tex: Texture2D, padding := 14) -> StyleBox:
+	var sb := Framed.new().setup(tex, 62.0)
+	if tex == FRAME:
+		padding += 8 # inside the wood
 	sb.set_content_margin_all(padding)
 	sb.content_margin_left = padding + 5
 	sb.content_margin_right = padding + 5
 	return sb
+
+
+## The four looks of something round-ended: "button", or "disc" for a round one with a picture in it.
+static func wear(b: Button, shape: String, padding: float) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var sb := Framed.new().setup(load("res://assets/ui/%s_%s.png" % [shape, state]))
+		sb.set_content_margin_all(padding)
+		if shape == "button":
+			sb.content_margin_top = 6 if state != "pressed" else 9
+			sb.content_margin_bottom = 9 if state != "pressed" else 6
+		b.add_theme_stylebox_override(state, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 
 ## Writing that sits on the scenery instead of on paper.
@@ -59,7 +71,7 @@ static func title(text: String, font_size: int, on_paper := false) -> Label:
 
 ## A slip of paper with a few lines on it.
 static func note(text: String, font_size: int, width: int) -> Control:
-	var p := panel(PAPER, 16)
+	var p := panel(FRAME, 14)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	p.add_child(prose(text, font_size, width, TEXT, true))
 	return p
@@ -91,16 +103,7 @@ static func button(text: String, pressed: Callable, width := 170, sound := "clic
 	b.custom_minimum_size = Vector2(width, 46)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_size_override("font_size", 20)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var sb := StyleBoxTexture.new()
-		sb.texture = load("res://assets/ui/button_%s.png" % state)
-		sb.set_texture_margin_all(22)
-		sb.content_margin_left = 16
-		sb.content_margin_right = 16
-		sb.content_margin_top = 6 if state != "pressed" else 9
-		sb.content_margin_bottom = 9 if state != "pressed" else 6
-		b.add_theme_stylebox_override(state, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	wear(b, "button", 18)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(state, INK)
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.40, 0.38))
@@ -112,13 +115,11 @@ static func button(text: String, pressed: Callable, width := 170, sound := "clic
 ## Turns all sound off and on.
 static func sound_button() -> Button:
 	var b := button("", func(): pass, 44)
-	b.custom_minimum_size.y = 36
+	b.custom_minimum_size.y = 44
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for state in ["normal", "hover", "pressed"]:
-		var sb: StyleBox = b.get_theme_stylebox(state).duplicate()
-		sb.set_content_margin_all(5)
-		b.add_theme_stylebox_override(state, sb)
+	wear(b, "disc", 9)
 	var show_state := func():
 		b.icon = load("res://assets/icons/sound_%s.png" % ("off" if Sfx.muted else "on"))
 		b.tooltip_text = "Sound is %s" % ("off" if Sfx.muted else "on")
@@ -137,7 +138,7 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 	b.custom_minimum_size = Vector2(width, 0)
 	Motion.liven(b, sound, 1.025)
 	b.pressed.connect(pressed)
-	var normal := panel_box(PAPER_THIN)
+	var normal := panel_box(PAPER)
 	var hover := panel_box(PAPER_LIT)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("disabled", normal)
@@ -152,7 +153,7 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 	b.add_child(v)
 	v.resized.connect(func(): b.custom_minimum_size.y = v.size.y + 25)
 	if not enabled:
-		b.modulate = Color(1, 1, 1, 0.55)
+		b.modulate = Color(0.80, 0.76, 0.78, 0.92)
 	return b
 
 

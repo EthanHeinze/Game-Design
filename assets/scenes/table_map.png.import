@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bvpaf8kag2fe2"
-path="res://.godot/imported/cost_gem.png-7f6220b0db0210cab4171b41bbc41935.ctex"
+uid="uid://cphcy0rawubkp"
+path="res://.godot/imported/table_map.png-01040762a6249a8abd4b4008bbbbcd92.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/cost_gem.png"
-dest_files=["res://.godot/imported/cost_gem.png-7f6220b0db0210cab4171b41bbc41935.ctex"]
+source_file="res://assets/scenes/table_map.png"
+dest_files=["res://.godot/imported/table_map.png-01040762a6249a8abd4b4008bbbbcd92.ctex"]
 
 [params]
 

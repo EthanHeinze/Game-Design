@@ -37,18 +37,18 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 		portrait = card.id.trim_prefix("echo_")
 	elif card.owner_id == "lesson":
 		portrait = CardLibrary.CARDS[card.id]["owner"]
-	_add_picture("portraits/%s" % portrait, Vector2(12, 11), Vector2(128, 74))
+	_add_picture("portraits/%s" % portrait, Vector2(10, 9), Vector2(132, 78))
 	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
 	if card.owner_id != "curse":
-		_add_picture("icons/%s" % card.icon(), Vector2(106, 52), Vector2(34, 34))
+		_add_picture("icons/%s" % card.icon(), Vector2(100, 50), Vector2(38, 38))
 
 	if card.owner_id != "curse":
-		_add_picture("ui/cost_gem", Vector2(-4, -4), Vector2(38, 38))
-		_add_text(str(card.cost), 24, INK, Rect2(-4, -5, 38, 38))
-	_add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 87, SIZE.x - 12, 20))
+		_add_picture("icons/coin", Vector2(-7, -7), Vector2(42, 42))
+		_add_text(str(card.cost), 24, INK, Rect2(-6, -7, 38, 38))
+	_add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 89, SIZE.x - 12, 20))
 	_add_rules(card.text)
 
-	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
+	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 30, SIZE.x - 16, 14))
 	_set_state(card, reason, relay_ready, selected)
 	_body.modulate = _shade()
 	mouse_entered.connect(_on_hover.bind(true))
@@ -143,8 +143,10 @@ func _add_rules(text: String) -> void:
 	r.add_theme_font_size_override("normal_font_size", 15)
 	r.add_theme_color_override("default_color", INK.lightened(0.1))
 	r.add_theme_constant_override("line_separation", -4)
-	r.position = Vector2(9, 106)
-	r.size = Vector2(SIZE.x - 18, 84)
+	r.position = Vector2(15, 108)
+	r.size = Vector2(SIZE.x - 30, 80)
+	# A number stays on the same line as the word before it.
+	text = RegEx.create_from_string(" (?=[+x]?\\d)").sub(text, "\u00a0", true)
 	var numbers := RegEx.create_from_string("[+x]?\\d+")
 	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=20][color=#a3172b]$0[/color][/font_size]", true)
 	_body.add_child(r)

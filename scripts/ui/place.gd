@@ -6,6 +6,10 @@ extends Control
 
 const FADE := 0.9
 const FINE := {
+	"title": {"air": Color(1.0, 0.97, 0.95), "sun": Color(1.0, 0.88, 0.74), "from": Vector2(-0.6, -0.8), "beams": 0.12, "shade": 0.12, "motes": "pages"},
+	"table": {"air": Color.WHITE, "sun": Color(1.0, 0.86, 0.60), "from": Vector2(-0.8, -0.6), "beams": 0.10, "shade": 0.0, "motes": "dust"},
+	"pedlar": {"air": Color(1.0, 0.92, 0.90), "sun": Color(1.0, 0.75, 0.50), "from": Vector2(-0.8, -0.5), "beams": 0.0, "shade": 0.10, "motes": "fireflies"},
+	"dawn": {"air": Color(1.0, 0.98, 0.92), "sun": Color(1.0, 0.86, 0.55), "from": Vector2(0.5, -0.7), "beams": 0.20, "shade": 0.10, "motes": "petals"},
 	"valley": {"air": Color(1.0, 1.0, 0.98), "sun": Color(1.0, 0.95, 0.78), "from": Vector2(-0.6, -0.8), "beams": 0.16, "shade": 0.20, "motes": "petals"},
 	"fields": {"air": Color(1.0, 0.95, 0.87), "sun": Color(1.0, 0.82, 0.48), "from": Vector2(-0.75, -0.66), "beams": 0.24, "shade": 0.17, "motes": "seeds"},
 	"archive": {"air": Color(0.86, 0.97, 0.94), "sun": Color(0.80, 1.0, 0.78), "from": Vector2(-0.2, -0.98), "beams": 0.30, "shade": 0.07, "motes": "dust"},
@@ -109,6 +113,21 @@ static func _motes(kind: String) -> CPUParticles2D:
 	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.75, 1.0])
 	var c := Color.WHITE
 	match kind:
+		"pages":
+			p.amount = 9
+			p.texture = load("res://assets/ui/page.png")
+			p.emission_rect_extents = Vector2(760, 240)
+			p.direction = Vector2(1, -0.25)
+			p.spread = 20.0
+			p.initial_velocity_min = 22.0
+			p.initial_velocity_max = 50.0
+			p.angular_velocity_min = -40.0
+			p.angular_velocity_max = 40.0
+			p.angle_max = 360.0
+			p.scale_amount_min = 0.22
+			p.scale_amount_max = 0.6
+			p.tangential_accel_min = -6.0
+			p.tangential_accel_max = 6.0
 		"petals", "seeds":
 			p.amount = 16 if kind == "petals" else 22
 			p.texture = load("res://assets/ui/petal.png")

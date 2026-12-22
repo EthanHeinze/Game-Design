@@ -17,11 +17,15 @@ anything from any film or game.
 
 | Place | Where | Light |
 |---|---|---|
-| `valley` | Title, endings | Clear summer noon |
+| `title` | Title | Soft early evening, pages on the wind |
+| `valley` | The story at the start | Clear summer noon |
+| `table` | The act map | Lamplight on parchment |
+| `pedlar` | The shop | Dusk, with lanterns |
+| `dawn` | The good endings | Sunrise |
 | `fields` | Act 1 | Late golden afternoon |
 | `archive` | Act 2 | Green light through tall windows, over water |
 | `crown` | Act 3 | Sunset over the city |
-| `rite` | The last fight | Moonlit violet |
+| `rite` | The last fight, the bad ending | Moonlit violet |
 | `camp` | Campfires | Night, lit warm from below |
 
 ## Characters
@@ -76,7 +80,8 @@ and acts them out; it never changes the rules. How each fighter attacks is in `H
 Each place is one painting (`tools/paint/pictures/places/`), moved by `shaders/picture.gdshader`. `scenes.py`
 makes a small map beside it that says how near each spot is, what bends in the wind, and what is sky or water.
 From that the shader slides near things past far ones, drifts the clouds, rocks the leaves and ripples the
-water. The picture is taller than the screen: in a fight the view tips down so there is ground to stand on.
+water. The places people fight in (`"low"`) are taller than the screen, their ground drawn out towards us, and in a fight
+the view tips down so there is something to stand on.
 Something is always in the air: petals, chaff, dust or fireflies. `shaders/finish.gdshader` is the last pass:
 a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so text stays crisp.
 
@@ -91,6 +96,11 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 
 ## Paper and text
 
+- Menus are paintings too (`tools/paint/pictures/menus/`), cut up by `ui.py`. `Framed` stretches them to size without
+  distorting their corners. `Kit.FRAME`, the wooden one, is for the one sheet a screen is about. Everything else is
+  plain `Kit.PAPER`, and `PAPER_LIT` is what you're pointing at.
+- Every card uses the same painted frame, dyed in its owner's colour (`MEMBERS` in `ui.py`).
+- Icons are cut from two sheets, like the items.
 - Panels and cards are cream paper with brown ink. On paper use the ink colours in `kit.gd` (`TEXT`, `GOLD`,
   `DANGER`...). Straight on the scenery use `Kit.painted()` and the light colours, which have a dark outline.
 - Numbers are bigger than the words around them: red on cards, white with an outline on health bars.

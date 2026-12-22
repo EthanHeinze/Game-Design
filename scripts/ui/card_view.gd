@@ -1,7 +1,7 @@
 class_name CardView
 extends Control
 ## One card: pixel frame (drawn at 2x), owner art, cost gem, text.
-## Lifts on hover; dims when it can't be picked.
+## Lifts on hover or when selected; dims when it can't be picked.
 
 signal picked
 
@@ -12,6 +12,11 @@ const INK := Color(0.16, 0.10, 0.20)
 var _body: Control
 var _enabled := true
 var _selected := false
+var _hovered := false
+var _relay := false
+var _tag: Label
+var _moving: Tween
+var _bobbing: Tween
 
 
 ## `reason` says why the card can't be picked ("" if it can).
@@ -19,13 +24,10 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	custom_minimum_size = SIZE + Vector2(0, LIFT)
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_enabled = reason == ""
-	_selected = selected
-	z_index = 1 if selected else 0
-	tooltip_text = "\n".join(PackedStringArray([reason, card.glossary()])).strip_edges()
 
 	_body = Control.new()
 	_body.size = SIZE
+	_body.pivot_offset = Vector2(SIZE.x / 2, SIZE.y)
 	_body.position = Vector2(0, 0.0 if selected else LIFT)
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
@@ -49,30 +51,82 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	desc.add_theme_constant_override("line_spacing", -3)
 
-	if relay_ready and card.has_relay():
-		_add_text("RELAY READY", 14, Color(0.72, 0.20, 0.10), Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
-	else:
-		var tag := PartyLibrary.member_name(card.owner_id).to_upper()
-		_add_text(tag + ("  RARE" if card.rare else ""), 12, Color(0.45, 0.38, 0.33), Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
-
-	if not _enabled:
-		_body.modulate = Color(0.5, 0.48, 0.58)
+	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
+	_set_state(card, reason, relay_ready, selected)
+	_body.modulate = _shade()
 	mouse_entered.connect(_on_hover.bind(true))
 	mouse_exited.connect(_on_hover.bind(false))
 	return self
 
 
+## Shows a card already on screen in a new state, easing into it.
+func update_state(card: CardDef, reason: String, relay_ready: bool, selected: bool) -> void:
+	var was_relay := _relay
+	_set_state(card, reason, relay_ready, selected)
+	create_tween().tween_property(_body, "modulate", _shade(), 0.15)
+	_rest()
+	if _relay and not was_relay and _enabled:
+		_bounce(1.04)
+
+
+func _set_state(card: CardDef, reason: String, relay_ready: bool, selected: bool) -> void:
+	_enabled = reason == ""
+	_selected = selected
+	_relay = relay_ready and card.has_relay()
+	tooltip_text = "\n".join(PackedStringArray([reason, card.glossary()])).strip_edges()
+	_tag.text = "RELAY READY" if _relay else PartyLibrary.member_name(card.owner_id).to_upper() + ("  RARE" if card.rare else "")
+	_tag.add_theme_font_size_override("font_size", 14 if _relay else 12)
+	_tag.add_theme_color_override("font_color", Color(0.72, 0.20, 0.10) if _relay else Color(0.45, 0.38, 0.33))
+	if _bobbing != null:
+		_bobbing.kill()
+		_bobbing = null
+	if selected and is_inside_tree():
+		# A chosen card floats while it waits for its target.
+		_bobbing = create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		_bobbing.tween_property(_body, "position:y", -5.0, 0.45)
+		_bobbing.tween_property(_body, "position:y", 1.0, 0.45)
+
+
+func _shade() -> Color:
+	return Color.WHITE if _enabled else Color(0.5, 0.48, 0.58)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _enabled:
+			_bounce(0.93)
 			picked.emit()
+		else:
+			Sfx.play("denied")
+			var tw := create_tween()
+			tw.tween_method(func(t: float): _body.position.x = sin(t * 18.0) * 6.0 * (1.0 - t), 0.0, 1.0, 0.25)
 
 
 func _on_hover(on: bool) -> void:
+	_hovered = on and not Sfx.on_touch() # a finger leaves its last position behind, on whichever card slides there
 	if not _enabled or _selected:
 		return
-	z_index = 1 if on else 0
-	create_tween().tween_property(_body, "position:y", 0.0 if on else LIFT, 0.08)
+	_rest()
+	if _hovered:
+		_bounce(1.04)
+		Sfx.hover("card_hover")
+
+
+## Eases to where the card should sit: up if hovered or selected, down otherwise.
+func _rest() -> void:
+	var up := _selected or (_hovered and _enabled)
+	z_index = 1 if up else 0
+	if _moving != null:
+		_moving.kill()
+	if _bobbing != null:
+		return
+	_moving = create_tween()
+	_moving.tween_property(_body, "position:y", 0.0 if up else LIFT, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _bounce(from: float) -> void:
+	_body.scale = Vector2.ONE * from
+	create_tween().tween_property(_body, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:

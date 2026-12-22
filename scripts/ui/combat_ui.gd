@@ -7,6 +7,7 @@ signal finished(won: bool)
 
 const FOE_COLOR := Color(0.75, 0.40, 1.0)
 const HAND_WIDTH := 960
+const DEAL_GAP := 0.06
 
 var combat: CombatState
 
@@ -18,7 +19,13 @@ var _enemy_actor: Actor
 var _animator: BattleAnimator
 var _intent_name: Label
 var _intent_label: Label
-var _hand_box: HBoxContainer
+var _hand_box: Control
+## The CardView for each CardDef in hand. Views live as long as the card is held.
+var _views := {}
+## Cards on their way out of the hand, above everything.
+var _flights: Control
+var _intent_panel: Control
+var _energy_shown := -1
 var _energy_label: Label
 var _piles_label: Label
 var _end_turn_button: Button
@@ -44,6 +51,13 @@ func start(p_combat: CombatState) -> void:
 	combat.log_added.connect(func(text): _log_text.append_text(text + "\n"))
 	combat.combat_ended.connect(_on_combat_ended)
 	combat.start()
+	_enter()
+
+
+## Both sides walk on; the hand deals itself.
+func _enter() -> void:
+	Motion.enter_each(_party_box.get_children(), 0.05, Vector2(-160, 0))
+	Motion.enter(_enemy_actor.get_parent(), 0.1, Vector2(220, 0))
 
 
 # ------------------------------------------------------------------ layout
@@ -75,10 +89,12 @@ func _build_layout() -> void:
 	_piles_label = Kit.label("", 19, Kit.DIM)
 	_piles_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(_piles_label)
-	_end_turn_button = Kit.button("End Turn", _on_end_turn)
+	_end_turn_button = Kit.button("End Turn", _on_end_turn, 170, "end_turn")
 	info.add_child(_end_turn_button)
 
-	_hand_box = Kit.hbox(8, true)
+	_hand_box = Control.new()
+	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.resized.connect(_place_hand)
 	_hand_box.custom_minimum_size = Vector2(0, CardView.SIZE.y + CardView.LIFT)
 	main.add_child(_hand_box)
 
@@ -87,13 +103,24 @@ func _build_layout() -> void:
 	root.add_child(log_panel)
 	var log_v := Kit.vbox()
 	log_panel.add_child(log_v)
-	log_v.add_child(Kit.label("Battle Log", 19, Kit.GOLD))
+	var log_top := Kit.hbox()
+	log_v.add_child(log_top)
+	var log_title := Kit.label("Battle Log", 19, Kit.GOLD)
+	log_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_top.add_child(log_title)
+	log_top.add_child(Kit.sound_button())
 	_log_text = RichTextLabel.new()
 	_log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_text.scroll_following = true
 	_log_text.add_theme_font_size_override("normal_font_size", 16)
 	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
 	log_v.add_child(_log_text)
+
+	_flights = Control.new()
+	_flights.top_level = true
+	_flights.z_index = 15
+	_flights.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flights)
 
 	_animator = BattleAnimator.new()
 	add_child(_animator)
@@ -107,7 +134,8 @@ func _build_layout() -> void:
 	_animator.synced.connect(_on_synced)
 	_animator.foe_moving.connect(func(move):
 		_intent_name.text = "%s!" % move
-		_intent_name.add_theme_color_override("font_color", Kit.DANGER))
+		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
+		Motion.pop(_intent_panel, 1.1))
 
 
 func _build_enemy() -> Control:
@@ -118,6 +146,7 @@ func _build_enemy() -> Control:
 	var intent_panel := Kit.panel(Kit.PANEL_GOLD, 7)
 	intent_panel.z_index = 10 # stays readable over tall hats
 	v.add_child(intent_panel)
+	_intent_panel = intent_panel
 	var iv := Kit.vbox(0)
 	intent_panel.add_child(iv)
 	_intent_name = Kit.label("", 20, Kit.GOLD, true)
@@ -226,6 +255,9 @@ func _on_synced(what: String) -> void:
 	if what == "turn":
 		_enemy_acting = false
 		_refresh_controls()
+		if combat.phase == CombatState.Phase.PLAYER_TURN:
+			_announce("Your turn")
+			Motion.pop(_intent_panel, 1.08)
 	elif _animator.has_more():
 		return # a later sync will bring the newest numbers
 	_shown = {combat.enemy.id: combat.enemy.copy()}
@@ -249,6 +281,9 @@ func _refresh_units() -> void:
 func _refresh_controls() -> void:
 	_refresh_hand()
 	_energy_label.text = "Energy %d/%d" % [combat.energy, CombatState.MAX_ENERGY]
+	if _energy_shown >= 0 and combat.energy != _energy_shown:
+		Motion.pop(_energy_label)
+	_energy_shown = combat.energy
 	var last := ""
 	if combat.last_owner_id != "":
 		last = "     Last played: %s" % PartyLibrary.member_name(combat.last_owner_id)
@@ -262,18 +297,101 @@ func _refresh_controls() -> void:
 
 
 func _refresh_hand() -> void:
-	Kit.clear(_hand_box)
-	var n := combat.hand.size()
-	# Overlap the cards once they no longer fit side by side.
-	var gap := 8
-	if n > 1:
-		gap = mini(8, floori((HAND_WIDTH - n * CardView.SIZE.x) / (n - 1)))
-	_hand_box.add_theme_constant_override("separation", gap)
-	for i in n:
+	for card in _views.keys():
+		if not card in combat.hand:
+			_let_go(card)
+	var fresh: Array[CardView] = []
+	for i in combat.hand.size():
 		var card := combat.hand[i]
-		var view := CardView.new().setup(card, combat.why_unplayable(i), combat.relay_ready(card), i == _selected)
-		view.picked.connect(_on_card_picked.bind(i))
+		var reason := combat.why_unplayable(i)
+		if _views.has(card):
+			_views[card].update_state(card, reason, combat.relay_ready(card), i == _selected)
+			continue
+		var view := CardView.new().setup(card, reason, combat.relay_ready(card))
+		view.size = view.custom_minimum_size
+		view.picked.connect(_on_view_picked.bind(card))
+		_views[card] = view
 		_hand_box.add_child(view)
+		fresh.append(view)
+	_place_hand()
+	for i in fresh.size():
+		_deal(fresh[i], i)
+
+
+## Puts every card in its slot at once, but draws it gliding there from where it was.
+func _place_hand() -> void:
+	var n := _views.size()
+	if n == 0:
+		return
+	var width := _hand_box.size.x if _hand_box.size.x > 0.0 else float(HAND_WIDTH)
+	# Overlap the cards once they no longer fit side by side.
+	var gap := 8.0
+	if n > 1:
+		gap = minf(8.0, floorf((HAND_WIDTH - n * CardView.SIZE.x) / (n - 1)))
+	var x := floorf((width - n * CardView.SIZE.x - (n - 1) * gap) / 2)
+	for i in n:
+		var view: CardView = _views[combat.hand[i]]
+		_hand_box.move_child(view, i)
+		var moved := view.position - Vector2(x, 0)
+		x += CardView.SIZE.x + gap
+		view.position -= moved
+		if moved.length() > 12.0: # less than that is only the layout settling
+			var m := Motion.of(view)
+			m.offset += moved
+			m.settle(0.24, 0.0, Tween.TRANS_CUBIC)
+
+
+## A new card flies in from the draw pile.
+func _deal(view: CardView, nth: int) -> void:
+	var m := Motion.of(view)
+	var delay := nth * DEAL_GAP
+	view.modulate.a = 0.0
+	m.offset = Vector2(-260, 70)
+	m.zoom = 0.5
+	m.turn = -0.35
+	m.settle(0.3, delay, Tween.TRANS_CUBIC)
+	var tw := view.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(Sfx.play.bind("card_deal", 1.0 + 0.04 * nth))
+	tw.tween_property(view, "modulate:a", 1.0, 0.1)
+
+
+## A card leaves the hand: thrown to whoever plays it, or swept onto the discard pile.
+func _let_go(card: CardDef) -> void:
+	var view: CardView = _views[card]
+	_views.erase(card)
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.reparent(_flights)
+	var m := Motion.of(view)
+	var tw: Tween
+	if _enemy_acting:
+		var delay := view.get_index() * 0.03
+		tw = m.glide(Vector2(300, 120), 0.4, 0.4, 0.28, delay)
+		tw.set_ease(Tween.EASE_IN).tween_property(view, "modulate:a", 0.0, 0.12).set_delay(delay + 0.12)
+	else:
+		Sfx.play_varied("card_play")
+		var actor: Actor = _plates[card.owner_id]["actor"] if _plates.has(card.owner_id) else _enemy_actor
+		var to := actor.global_position + actor.size / 2 - view.global_position - view.size / 2
+		tw = m.glide(to, 0.25, 0.0, 0.34)
+		tw.tween_property(view, "modulate", Color(1.8, 1.7, 1.4, 0.0), 0.2).set_delay(0.12)
+	tw.finished.connect(view.queue_free)
+
+
+## A short banner across the field. Doesn't hold anything up.
+func _announce(text: String) -> void:
+	Sfx.play("your_turn")
+	var l := Kit.label(text, 58, Kit.GOLD, true)
+	l.add_theme_constant_override("outline_size", 12)
+	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
+	_flights.add_child(l)
+	l.size = Vector2(500, 70)
+	l.position = Vector2(size.x / 2 - 400, 66)
+	Motion.enter(l, 0.0, Vector2(-120, 0))
+	var tw := l.create_tween()
+	tw.tween_interval(0.65)
+	tw.tween_callback(func(): Motion.of(l).glide(Vector2(120, 0), 1.0, 0.0, 0.25))
+	tw.tween_property(l, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(l.queue_free)
 
 
 func _intent_text() -> String:
@@ -300,10 +418,15 @@ func _intent_text() -> String:
 
 # ------------------------------------------------------------------ events
 
+func _on_view_picked(card: CardDef) -> void:
+	_on_card_picked(combat.hand.find(card))
+
+
 func _on_card_picked(index: int) -> void:
 	if _enemy_acting:
 		return
 	if index == _selected or (combat.hand[index].needs_ally() and combat.living_party().size() > 1):
+		Sfx.play("card_cancel" if index == _selected else "card_select")
 		_selected = -1 if index == _selected else index
 		_refresh_controls()
 		_refresh_units()
@@ -327,7 +450,10 @@ func _on_end_turn() -> void:
 		return
 	_selected = -1
 	_enemy_acting = true
-	Kit.clear(_hand_box)
+	if not _views.is_empty():
+		Sfx.play("card_discard")
+	for card in _views.keys():
+		_let_go(card)
 	_end_turn_button.disabled = true
 	combat.end_turn()
 	_refresh_units()

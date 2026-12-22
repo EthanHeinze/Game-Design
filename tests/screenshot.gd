@@ -95,6 +95,6 @@ func fight_ui() -> CombatUI:
 
 
 func shot(name: String) -> void:
-	await create_timer(0.25).timeout
+	await create_timer(1.1).timeout # let the screen finish arriving
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("saved ", name)

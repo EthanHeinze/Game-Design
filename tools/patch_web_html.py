@@ -1,6 +1,6 @@
 """Post-processes Godot's exported index.html for static hosting:
-serves index.wasm and index.pck from a gzipped, base64 .txt copy (inflated in the browser) and adds
-page metadata."""
+serves index.wasm and index.pck from a gzipped, base64 .txt copy (inflated in the browser), wakes the sound on
+the first tap, and adds page metadata."""
 import sys
 
 path = sys.argv[1]
@@ -25,6 +25,25 @@ shim = """<script>
 		}
 		return realFetch(input, init);
 	};
+})();
+// Browsers keep sound off until the player touches the page, and phones switch it off again after a call or
+// a trip to another app. So wake it on every kind of tap; it costs nothing when sound is already on.
+(() => {
+	const contexts = [];
+	for (const name of ['AudioContext', 'webkitAudioContext']) {
+		const Real = window[name];
+		if (!Real) continue;
+		window[name] = class extends Real {
+			constructor(...args) {
+				super(...args);
+				contexts.push(this);
+			}
+		};
+	}
+	const wake = () => {
+		for (const c of contexts) if (c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {});
+	};
+	for (const type of ['touchend', 'pointerup', 'mousedown', 'click', 'keydown']) window.addEventListener(type, wake, true);
 })();
 </script>
 """

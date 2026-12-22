@@ -34,7 +34,7 @@ func setup(binds: bool) -> SpiritDiagram:
 	_stage.draw.connect(_draw_arrow)
 	v.add_child(_stage)
 
-	# Where the spirit ends up: in a card you keep, or in the little light's care.
+	# Where the spirit ends up: in a card you keep, or in the princess's care.
 	if binds:
 		_card = CardView.new().setup(CardLibrary.make("echo_scarecrow"))
 		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,7 +42,7 @@ func setup(binds: bool) -> SpiritDiagram:
 		_card.position = Vector2(WIDE - 136, 0)
 		_stage.add_child(_card)
 	else:
-		_light = Actor.new().setup("princess", 5.6).indoors()
+		_light = Actor.new().setup("princess", 4.5).indoors()
 		_light.position = Vector2(WIDE - 180, TALL - _light.size.y - 8)
 		_stage.add_child(_light)
 	_spirit = Actor.new().setup("scarecrow", 3.0).indoors()
@@ -52,7 +52,7 @@ func setup(binds: bool) -> SpiritDiagram:
 	_stage.add_child(_spirit)
 
 	var gains := [["cards", "Keep 1 of 3 Echoes. Anybody can play an Echo."], ["flame", "The spell grows stronger, and so does the last fight."]] if binds else \
-		[["heart", "Everyone heals %d, and you choose a card for one of your heroes." % RunState.RELEASE_HEAL], ["star", "The little light shines brighter, and the last fight is easier."]]
+		[["heart", "Everyone heals %d, and you choose a card for one of your heroes." % RunState.RELEASE_HEAL], ["star", "The princess shines brighter, and the last fight is easier."]]
 	for g in gains:
 		var row := Kit.hbox(10)
 		v.add_child(row)

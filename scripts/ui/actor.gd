@@ -147,7 +147,7 @@ func _arrange() -> void:
 	_group.scale = Vector2(_unit * signf(_group.scale.x), _unit) * _squash
 	var high := clampf(_lift / 90.0, 0.0, 1.0) + (0.25 if Poses.FLOATS.has(id) else 0.0)
 	if _halo != null:
-		_halo.position = feet + _at - Vector2(0, 52 * _unit) - _halo.size / 2
+		_halo.position = feet + _at - Vector2(0, 82 * _unit) - _halo.size / 2
 		_halo.scale = Vector2.ONE * (1.0 + 0.06 * sin(_time * 2.3))
 		_shadow.visible = false # nothing that shines has one
 	_shadow.pivot_offset = _shadow.size / 2
@@ -283,9 +283,9 @@ func _add_halo() -> void:
 	_halo.texture = GLOW
 	_halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_halo.size = Vector2.ONE * 230 * _unit
+	_halo.size = Vector2.ONE * 250 * _unit
 	_halo.pivot_offset = _halo.size / 2
-	_halo.modulate = Color(1.0, 0.80, 0.42, 0.55)
+	_halo.modulate = Color(1.0, 0.80, 0.42, 0.42)
 	_halo.material = CanvasItemMaterial.new()
 	_halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	add_child(_halo)

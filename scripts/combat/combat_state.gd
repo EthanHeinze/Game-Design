@@ -213,7 +213,7 @@ func call_light() -> bool:
 	if not can_call_light():
 		return false
 	light_used = true
-	_log("The little light shines.")
+	_log("The princess shines.")
 	_tell("light")
 	for effect in light:
 		_apply_effect(null, effect, null)

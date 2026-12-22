@@ -44,6 +44,9 @@ const SPECIAL := {
 		"strike": {"root": [0.10, 10.0, 3.0], "torso": [0.30, 0.34], "head": [-0.20, 0.0], "arm_b": [-0.72, 0.10], "arm_f": [0.85, 0.2], "leg_b": [-0.45, 0.4], "leg_f": [0.5, 0.0]},
 		"cast": {"torso": [-0.06, -0.10], "head": [-0.12, 0.0], "arm_b": [-0.95, -0.1], "arm_f": [-1.0, -0.8]},
 	},
+	"princess": { # she holds the light up, and it goes out to everyone
+		"cast": {"root": [0.0, 0.0, -5.0], "torso": [-0.08, -0.10], "head": [-0.20, 0.0], "arm_b": [-0.75, -0.30], "arm_f": [0.55, 0.20], "light": [0.0, 0.0, 0.0, -12.0]},
+	},
 	"bard": {
 		"windup": {"root": [-0.05, -4.0, 2.0], "torso": [-0.16, -0.22], "head": [-0.10, 0.0], "arm_f": [0.45, 0.20], "arm_b": [-0.16, 0.1], "leg_f": [0.25, 0.1]},
 		"strike": {"root": [0.06, 6.0, 0.0], "torso": [0.16, 0.24], "head": [0.10, 0.0], "arm_f": [-0.55, -0.75], "arm_b": [0.05, 0.0], "leg_b": [-0.65, 0.5]},
@@ -136,7 +139,7 @@ const MANNER := {
 	"court_knight": [0.8, 1.0, 0.0, 0.5], "mirror_jester": [2.2, 1.1, 2.0, 2.4], "executioner": [0.7, 1.7, 0.0, 0.5], "princess": [1.2, 0.8, 0.0, 1.2], "queen": [0.7, 0.8, 0.0, 0.6], "odile": [0.8, 0.9, 0.0, 1.4],
 }
 ## Who never touches the ground, and how high they ride up and down.
-const FLOATS := {"ink_wraith": 6.0, "paper_moth": 11.0, "chained_tome": 7.0, "odile": 7.0, "princess": 5.0}
+const FLOATS := {"ink_wraith": 6.0, "paper_moth": 11.0, "chained_tome": 7.0, "odile": 7.0, "princess": 3.0}
 
 
 static func of(id: String, pose: String) -> Dictionary:
@@ -209,7 +212,7 @@ static func living(id: String, t: float, calm: float, run: float, stride: float,
 			for i in 2: # one over each hand, up and down and round
 				var a := t * 2.6 + i * PI / 2.0
 				o["knife_%d" % i] = [a * 2.0, 0.0, 4.0 * sin(a), 14.0 - 46.0 * absf(sin(a))]
-		"queen":
+		"queen", "princess":
 			o["light"] = [0.0, 0.0, 0.0, 2.5 * sin(t * 1.4)]
 		"odile":
 			for i in 8:

@@ -8,9 +8,9 @@ Everything marked **GUESS** was picked to get something playable. It's here to b
 
 This is what the player is told at the start. Queen Eleanor lost her daughter and asked for a spell to
 take the grief away. The spell feeds on memory. It ate every memory of the princess first and then went
-on to everybody else, so the kingdom of Rosemere is full of people with nobody inside. One small golden
-light is all that is left of the princess. She knocks at the door of the last three people who remember,
-and they promise to take her home to her mother. Each has a stake in it:
+on to everybody else, so the kingdom of Rosemere is full of people with nobody inside. One light
+slips away and remembers the shape of her, and that is all that is left of the princess. She knocks at the
+door of the last three people who remember, and they promise to take her home to her mother. Each has a stake in it:
 
 - **Bram, the Warden**, was guarding the princess the day she died.
 - **Robin, the Striker**, has a brother, Wren, who has already been hollowed.
@@ -23,7 +23,7 @@ can say at first sight. Rules text stays short and plain. Keep both for anything
 
 ## The princess
 
-Marigold walks with the party as the **Little Light**. She can't be hurt and isn't one of the four. Once in
+Marigold, about 18 when she died, walks with the party as the **Lost Princess**, with a light in her hand. She can't be hurt and isn't one of the four. Once in
 every fight you can ask her for help, for no Energy. She gets one memory back in each act, and with it one
 more effect. Each stage keeps what came before:
 
@@ -45,8 +45,8 @@ everyone's memory but hers, so now she means to finish it: if nobody remembers M
 happened. The Queen has been holding the spell shut, and Hazel needed the party to break her grip.
 Once the Queen falls, Hazel takes the light and is the final boss.
 
-- **Clues:** "or so the story goes" in the intro; the page only she can read, and reads twice; the little
-  light, who never sits beside her; Robin's doubts; the Sickroom encounter. The map and card text never name her as the last fight.
+- **Clues:** "or so the story goes" in the intro; the page only she can read, and reads twice; the princess,
+  who never sits beside her; Robin's doubts; the Sickroom encounter. The map and card text never name her as the last fight.
 - **Keep her or not:** before act 3 the player can trust Hazel or leave her by the river. She is the
   final boss either way, and the party is four people either way.
 

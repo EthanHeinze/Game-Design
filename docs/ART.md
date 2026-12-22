@@ -43,9 +43,8 @@ Each one is a full painting that Ethan made in Gemini (`tools/paint/pictures/<id
   - *Jasper, Duelist:* perfect coat and posture, thin moustache, one glove.
   - *Hob, Keeper:* white whiskers and a leaf in his hat, with Biscuit the badger.
   - *Willow, Gravedigger:* muddy, flat hat, long grey plait, a spade and a lantern.
-- **The princess** (`tools/paint/princess.py`) is made from two of the paintings, all in gold light: her
-  mother's dress cut down to a child's size, a crown that is too big for her, and the bard's painted head.
-  A painting of her own would be better: see "Repainting".
+- **The princess** is a painting too: long black hair with curtain bangs, brown eyes, a black gown with gold
+  marigolds and a gold cape. The light over her palm and the glow around her are added in the game.
 - **Foes (facing left, about 240 units tall).** Every hollowed foe has the same violet glow where a person
   used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's wagging tail,
   the bird nesting on the Stone Giant. Keep both for any new one. *Hazel* as the last boss is the exception:

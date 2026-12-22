@@ -34,7 +34,7 @@ const ITEMS := {
 	"bandages": {"name": "Best Bandages", "when": "low", "fx": [{"type": "heal", "amount": 6, "target": "all"}],
 		"lore": "Boiled, rolled, and neatly labelled."},
 	"pressed_flower": {"name": "Pressed Flower", "when": "third", "fx": [{"type": "heal", "amount": 3, "target": "lowest"}],
-		"lore": "A marigold. A little girl once picked it for her."},
+		"lore": "A marigold. The princess once picked it for her."},
 	"diary": {"name": "Singed Diary", "when": "fight", "fx": [{"type": "burn", "amount": 2}],
 		"lore": "What is left of it is mostly names."},
 	"cats_tooth": {"name": "Cat's Tooth", "when": "hurt", "fx": [{"type": "burn", "amount": 2}],

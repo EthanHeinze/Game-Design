@@ -19,9 +19,8 @@ from rig import ROOT
 
 def character(name):
     import pictures
-    import princess
     import ui
-    fig = getattr(princess if name == "princess" else pictures, name)()
+    fig = getattr(pictures, name)()
     if fig.plan:
         fig.finish()
     is_foe = fig.half > 200

@@ -11,7 +11,7 @@ const ACT_PLACES := ["fields", "archive", "crown"]
 const FADE := 0.16
 const NO_ART := "none"
 
-const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the little light for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next."
+const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the princess for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next."
 
 var run: RunState
 var _place: Place
@@ -182,8 +182,8 @@ func _end_act() -> void:
 	await _story(Story.ACTS[run.act]["after"], "The Road Goes On", "")
 	run.next_act()
 	var learnt: Dictionary = Princess.STAGES[run.light_stage()]
-	await _story("%s\n\nWhen you ask the little light for help in a fight, she now does this as well:\n\n%s" % [learnt["what"], CardDef.describe(learnt["fx"], "", false)],
-		"The Little Light", "people/princess", "Continue", "level_up")
+	await _story("%s\n\nWhen you ask the princess for help in a fight, she now does this as well:\n\n%s" % [learnt["what"], CardDef.describe(learnt["fx"], "", false)],
+		"The Lost Princess", "people/princess", "Continue", "level_up")
 	if run.act == 1:
 		await _recruit_screen()
 	elif run.act == 2:
@@ -468,15 +468,15 @@ func _full_name(id: String) -> String:
 
 
 ## Everyone together, as they would stand for a picture: some in front, some behind, and the princess
-## where she can see.
+## in the middle.
 func _group() -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(480, 470)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ids: Array = run.member_ids()
-	var spots := [Vector2(150, 400), Vector2(345, 392), Vector2(62, 455), Vector2(430, 455)]
+	var spots := [Vector2(165, 398), Vector2(335, 392), Vector2(66, 458), Vector2(430, 458)]
 	if ids.size() == 3:
-		spots = [Vector2(240, 392), Vector2(80, 450), Vector2(405, 450)]
+		spots = [Vector2(345, 392), Vector2(90, 455), Vector2(420, 455)]
 	for i in ids.size():
 		_stand(c, ids[i], spots[i], 5.6 if spots[i].y < 420 else 6.4)
 	_stand(c, "princess", Vector2(245, 466), 6.0)
@@ -558,7 +558,7 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	options.add_child(release)
 	var glow := "She shines brighter: +1 Block when she helps." if (run.released + 1) % Princess.SPIRITS_PER_BLOCK == 0 and Princess.brightness(run.released) < Princess.BRIGHTEST \
 		else "She shines a little brighter."
-	release.add_child(Kit.choice("Release", "The spirit goes free. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe little light smiles. %s" % [RunState.RELEASE_HEAL, glow],
+	release.add_child(Kit.choice("Release", "The spirit goes free. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
 		_choose("release"), 400, true, "release"))
 	var bind := Kit.vbox(6)
 	options.add_child(bind)

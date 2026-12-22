@@ -40,7 +40,7 @@ const MEMBERS := {
 	"sexton": {"name": "Gravedigger", "person": "Willow", "hp": 24, "color": Color(0.78, 0.47, 0.30),
 		"cards": ["dig", "dig", "shallow_grave", "last_rites"],
 		"traits": ["deep_roots", "night_shift", "sexton_hp"], "items": ["spade", "coffin_nail", "grave_lantern"],
-		"found": "A woman was tidying a graveyard. She set every stone straight, and read each one aloud.\n\n\"Somebody ought to,\" said Willow. She held out a hand to the little light, and then frowned, as if she had nearly remembered something. \"I dug a very small grave last spring. The note said fever. I have buried a lot of fevers, and that was not one of them.\"",
+		"found": "A woman was tidying a graveyard. She set every stone straight, and read each one aloud.\n\n\"Somebody ought to,\" said Willow. She held out a hand to the princess, and then frowned, as if she had nearly remembered something. \"I dug a grave last spring, for somebody young. The note said fever. I have buried a lot of fevers, and that was not one of them.\"",
 		"style": "Unearth: she brings back cards you have discarded, and hits harder the fuller the discard pile is."},
 }
 

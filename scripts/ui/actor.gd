@@ -10,6 +10,11 @@ const FOE_FRAME := Vector2(96, 62)
 const HERO_BOX := 32
 const FOE_BOX := 48
 const BREATH := 0.55
+## How far the body stretches as it snaps into a pose. It springs back at once.
+const STRETCH := {
+	"windup": Vector2(1.06, 0.93), "strike": Vector2(1.10, 0.94), "hurt": Vector2(0.92, 1.05),
+	"cast": Vector2(0.94, 1.07), "down": Vector2(1.12, 0.86), "idle": Vector2(1.03, 0.97),
+}
 
 var is_foe := false
 var pose := "idle"
@@ -19,6 +24,7 @@ var _frame: Vector2
 var _home: Vector2
 var _clock := 0.0
 var _blink_at := 0.0
+var _stretching: Tween
 
 
 func setup(id: String, scale_factor: int) -> Actor:
@@ -39,6 +45,7 @@ func setup(id: String, scale_factor: int) -> Actor:
 	_sprite.size = _frame * scale_factor
 	_home = Vector2(-(_frame.x - box) / 2.0, box - _frame.y) * scale_factor
 	_sprite.position = _home
+	_sprite.pivot_offset = Vector2(_sprite.size.x / 2, _sprite.size.y) # feet stay planted
 	add_child(_sprite)
 	# Nobody breathes in step.
 	_clock = randf() * BREATH * 2
@@ -65,8 +72,18 @@ func set_pose(p: String) -> void:
 	# Foes have no cast or down pose.
 	if is_foe and p in ["cast", "down"]:
 		p = "windup" if p == "cast" else "hurt"
+	if p != pose:
+		stretch(STRETCH[p])
 	pose = p
 	_show(p)
+
+
+func stretch(from: Vector2, time := 0.26) -> void:
+	if _stretching != null:
+		_stretching.kill()
+	_sprite.scale = from
+	_stretching = create_tween()
+	_stretching.tween_property(_sprite, "scale", Vector2.ONE, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _show(p: String) -> void:
@@ -91,7 +108,7 @@ func lunge() -> Vector2:
 
 
 func set_lunge(v: Vector2) -> void:
-	_sprite.position = _home + v.round()
+	_sprite.position = _home + v
 
 
 ## Moves to `to` (relative to home), hopping `arc` pixels high on the way.

@@ -8,20 +8,33 @@ signal chosen(value)
 const SWIRL := preload("res://shaders/swirl_background.gdshader")
 const TITLE_FONT := preload("res://assets/fonts/PixelifySans.ttf") # pretty, but its digits are hard to tell apart
 const CRT := preload("res://shaders/crt_overlay.gdshader")
+const FADE := 0.16
 
 const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they go down you can't play their cards.\n\nYou get 3 Energy and 5 cards a turn. The enemy always shows its next move, so decide who to protect and when to hit back.\n\nRelay parts of a card only happen if the last card you played belonged to someone else. Passing the turn around the party is stronger than letting one person do everything.\n\nWounds carry over between fights. Hover over any card to see what its keywords mean."
 
 var run: RunState
+## The current screen. Each new screen gets a fresh one while the old one fades out beneath it.
 var _host: Control
 var _overlay: Control
+var _overlay_fade: Tween
+## Cards flying to the deck, above every screen.
+var _flights: Control
+## Top bar and party strip of the current screen. They stay put from one screen to the next.
+var _chrome: Array[Control] = []
+var _deck_button: Button
+## Silver and HP as last shown, so the next screen can count from there.
+var _silver_shown := 0
+var _hp_shown := {}
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Kit.tooltip_theme()
+	add_child(Sfx.new())
 	add_child(_shader_rect(SWIRL))
 	_host = _layer()
 	_overlay = _layer()
+	_flights = _layer()
 	# CRT pass on top of everything
 	var crt_layer := CanvasLayer.new()
 	crt_layer.layer = 10
@@ -50,9 +63,59 @@ func _layer() -> Control:
 	return c
 
 
+## Swaps in an empty screen. The old one fades away and stops taking clicks at once.
+func _new_screen(keeps_chrome := false) -> void:
+	_close_overlay(0.0)
+	var old := _host
+	_host = _layer()
+	move_child(_host, old.get_index() + 1)
+	if not keeps_chrome:
+		_chrome.clear()
+	for c in _chrome:
+		c.modulate.a = 0.0 # its twin on the new screen takes over in the same spot
+	_chrome.clear()
+	old.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	Motion.of(old).glide(Vector2(0, -16), 1.0, 0.0, FADE)
+	Motion.fade_out(old, FADE).finished.connect(old.queue_free)
+	# A double tap shouldn't also pick something on the next screen.
+	_host.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	var host := _host
+	host.create_tween().tween_callback(func(): host.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED).set_delay(FADE)
+
+
+## Brings a screen's content in piece by piece, once the caller has finished filling it.
+func _arrive(content: Control) -> void:
+	var delay := 0.04
+	for c in content.get_children():
+		if c is HBoxContainer:
+			delay = Motion.enter_each(c.get_children(), delay)
+		elif c is Control:
+			Motion.enter(c, delay)
+			delay += Motion.STAGGER
+
+
+## Sends a card that was just picked down into the deck.
+func _keep_card(view: CardView) -> void:
+	Sfx.play("card_gain")
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.reparent(_flights)
+	var to := _deck_button.get_global_rect().get_center() - view.get_global_rect().get_center()
+	var m := Motion.of(view)
+	var tw := m.glide(Vector2(0, -24), 1.12, 0.0, 0.16)
+	tw.finished.connect(func():
+		m.glide(to, 0.15, 0.3, 0.36, 0.0, Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		var fade := view.create_tween()
+		fade.tween_property(view, "modulate:a", 0.0, 0.1).set_delay(0.26)
+		fade.tween_callback(view.queue_free)
+		fade.tween_callback(func():
+			if is_instance_valid(_deck_button):
+				Motion.pop(_deck_button)))
+
+
 # ------------------------------------------------------------------ campaign
 
 func _play_run() -> void:
+	_note_shown()
 	while true:
 		run.save()
 		var lane: int = await _map_screen()
@@ -61,7 +124,7 @@ func _play_run() -> void:
 			"fight", "elite", "boss":
 				if not await _fight(room):
 					RunState.delete_save()
-					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Try again")
+					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Try again", "defeat")
 					return
 				if room["id"] == "queen":
 					await _finale()
@@ -75,15 +138,19 @@ func _play_run() -> void:
 
 func _fight(room: Dictionary) -> bool:
 	var ui := CombatUI.new()
-	Kit.clear(_host)
+	_new_screen()
 	_host.add_child(ui)
+	Sfx.play("boss_start" if room["type"] == "boss" else "fight_start")
 	var combat := run.make_combat(room["id"])
 	ui.start(combat)
 	if not await ui.finished:
 		return false
 	if room["id"] == "queen":
 		return true
+	_note_shown()
 	var earned := run.finish_fight(combat, room["type"])
+	for m in run.members:
+		_hp_shown[m["id"]] = m["hp"]
 	if await _spirit_screen(room["id"], earned) == "release":
 		run.release_spirit()
 		await _card_reward("Someone in the party is changed by it. Choose a card.", run.card_choices())
@@ -104,7 +171,7 @@ func _end_act() -> void:
 func _finale() -> void:
 	RunState.delete_save()
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
-	await _story(ending["text"], ending["name"], "sprites/queen")
+	await _story(ending["text"], ending["name"], "sprites/queen", "Continue", "release")
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
 		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], "icons/star", "Back to the title")
 
@@ -112,20 +179,39 @@ func _finale() -> void:
 # ------------------------------------------------------------------ frame
 
 ## Standard screen: top bar, a centred column for content, and the party below.
-func _frame(show_party := true) -> VBoxContainer:
-	Kit.clear(_host)
-	Kit.clear(_overlay)
+## `refresh` redraws the screen already showing, so nothing moves in again.
+func _frame(show_party := true, refresh := false) -> VBoxContainer:
+	var had_chrome := not _chrome.is_empty()
+	_new_screen(true)
+	if not refresh:
+		Sfx.play("whoosh")
 	var margin := Kit.screen()
 	_host.add_child(margin)
 	var v := Kit.vbox(8)
 	margin.add_child(v)
-	v.add_child(_top_bar())
+	_chrome.append(_top_bar())
+	v.add_child(_chrome[0])
 	var content := Kit.vbox(14, true)
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(content)
 	if show_party:
-		v.add_child(_party_strip())
+		_chrome.append(_party_strip())
+		v.add_child(_chrome[1])
+	_note_shown()
+	if not had_chrome:
+		Motion.enter(_chrome[0], 0.0, Vector2(0, -50))
+		if show_party:
+			Motion.enter(_chrome[1], 0.05, Vector2(0, 90))
+	if not refresh:
+		_arrive.call_deferred(content)
 	return content
+
+
+## Remembers the silver and HP on show, for the next screen to count from.
+func _note_shown() -> void:
+	_silver_shown = run.silver
+	for m in run.members:
+		_hp_shown[m["id"]] = m["hp"]
 
 
 func _top_bar() -> Control:
@@ -139,10 +225,17 @@ func _top_bar() -> Control:
 	h.add_child(goal)
 	h.add_child(Kit.label("Released %d" % run.released, 20, Kit.BLUE))
 	h.add_child(Kit.label("Bound %d" % run.bound, 20, Kit.ARCANE))
-	h.add_child(Kit.label("Silver %d" % run.silver, 20, Kit.GOLD))
-	var deck_button := Kit.button("Deck (%d)" % run.deck.size(), _show_deck, 130)
+	var silver := Kit.label("Silver %d" % run.silver, 20, Kit.GOLD)
+	h.add_child(silver)
+	if run.silver != _silver_shown:
+		Kit.count(silver, "Silver %d", _silver_shown, run.silver)
+		Motion.pop(silver)
+		Sfx.play("coins")
+	var deck_button := Kit.button("Deck (%d)" % run.deck.size(), _show_deck, 130, "deck_open")
 	deck_button.custom_minimum_size.y = 36
 	h.add_child(deck_button)
+	_deck_button = deck_button
+	h.add_child(Kit.sound_button())
 	return p
 
 
@@ -159,7 +252,8 @@ func _party_strip() -> Control:
 		var v := Kit.vbox(3, true)
 		row.add_child(v)
 		v.add_child(Kit.label("%s, the %s" % [info["person"], info["name"]], 19))
-		var bar := Kit.hp_bar(m["hp"], m["max_hp"], info["color"], 160)
+		var bar := Kit.hp_bar(_hp_shown.get(m["id"], m["hp"]), m["max_hp"], info["color"], 160)
+		Kit.set_hp.call_deferred(bar, m["hp"])
 		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(bar)
 		var traits := PackedStringArray()
@@ -181,8 +275,7 @@ func _choose(value) -> Callable:
 func _title_screen() -> void:
 	var saved := RunState.load_run()
 	while true:
-		Kit.clear(_host)
-		Kit.clear(_overlay)
+		_new_screen()
 		var v := Kit.vbox(16, true)
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_host.add_child(v)
@@ -200,9 +293,21 @@ func _title_screen() -> void:
 		var buttons := Kit.hbox(16, true)
 		v.add_child(buttons)
 		if saved != null:
-			buttons.add_child(Kit.button("Continue", _choose("continue"), 200))
-		buttons.add_child(Kit.button("New campaign", _choose("new"), 200))
+			buttons.add_child(Kit.button("Continue", _choose("continue"), 200, "confirm"))
+		buttons.add_child(Kit.button("New campaign", _choose("new"), 200, "confirm"))
 		buttons.add_child(Kit.button("How to play", _choose("help"), 200))
+		var corner := Kit.sound_button()
+		_host.add_child(corner)
+		corner.position = Vector2(1280 - 20 - corner.custom_minimum_size.x, 20)
+		_arrive(v)
+		# Once it has landed, the title drifts gently.
+		var drift := title.create_tween()
+		drift.tween_interval(0.6)
+		drift.tween_callback(func():
+			var m := Motion.of(title)
+			var tw := title.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+			tw.tween_property(m, "offset", Vector2(0, -7), 1.8)
+			tw.tween_property(m, "offset", Vector2.ZERO, 1.8))
 		match await chosen:
 			"continue":
 				run = saved
@@ -217,9 +322,9 @@ func _title_screen() -> void:
 
 
 ## One page of story. With no picture, the party stands beside the text.
-func _story(text: String, title: String, art := "", button := "Continue") -> void:
-	Kit.clear(_host)
-	Kit.clear(_overlay)
+func _story(text: String, title: String, art := "", button := "Continue", sound := "page") -> void:
+	_new_screen()
+	Sfx.play(sound)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_host.add_child(center)
@@ -239,7 +344,10 @@ func _story(text: String, title: String, art := "", button := "Continue") -> voi
 	var v := Kit.vbox(18, true)
 	h.add_child(v)
 	v.add_child(Kit.label(title, 38, Kit.GOLD))
-	v.add_child(Kit.prose(text, 23, 620))
+	var words := Kit.prose(text, 23, 620)
+	v.add_child(words)
+	Motion.write_out(words)
+	Motion.enter(p, 0.0, Vector2(0, 26), 0.97)
 	var b := Kit.button(button, _choose(true), 200)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(b)
@@ -276,14 +384,18 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	content.add_child(options)
 	options.add_child(Kit.choice("Release them",
 		"They're free. The party heals %d and you choose a card for one of your own. This spirit will stand with you against the Queen." % RunState.RELEASE_HEAL,
-		_choose("release"), 460))
+		_choose("release"), 460, true, "release"))
 	var echo_side := Kit.hbox(14)
 	options.add_child(echo_side)
 	echo_side.add_child(Kit.choice("Bind them",
 		"Keep their power as this Echo, a card nobody has to be standing to play. The Queen grows stronger with every spirit you hold.",
-		_choose("bind"), 400))
-	echo_side.add_child(CardView.new().setup(CardLibrary.make(foe["echo"])))
-	return await chosen
+		_choose("bind"), 400, true, "bind"))
+	var echo_card := CardView.new().setup(CardLibrary.make(foe["echo"]))
+	echo_side.add_child(echo_card)
+	var pick: String = await chosen
+	if pick == "bind":
+		_keep_card(echo_card)
+	return pick
 
 
 func _card_reward(text: String, choices: Array) -> void:
@@ -293,9 +405,11 @@ func _card_reward(text: String, choices: Array) -> void:
 	content.add_child(row)
 	for c in choices:
 		var view := CardView.new().setup(CardLibrary.make(c["id"], c["up"]))
-		view.picked.connect(_choose(c))
+		view.picked.connect(func():
+			_keep_card(view)
+			chosen.emit(c))
 		row.add_child(view)
-	content.add_child(Kit.button("Skip", _choose({})))
+	content.add_child(Kit.button("Skip", _choose({}), 170, "back"))
 	var pick: Dictionary = await chosen
 	if not pick.is_empty():
 		run.add_card(pick["id"], pick["up"])
@@ -314,7 +428,7 @@ func _trait_screen() -> void:
 		var t: Dictionary = PartyLibrary.TRAITS[c["trait"]]
 		var v := Kit.vbox(8)
 		v.add_child(Actor.new().setup(c["member"], 5))
-		v.add_child(Kit.choice("%s: %s" % [info["person"], t["name"]], t["text"], _choose(c), 340))
+		v.add_child(Kit.choice("%s: %s" % [info["person"], t["name"]], t["text"], _choose(c), 340, true, "level_up"))
 		row.add_child(v)
 	run.learn_trait(await chosen)
 
@@ -330,7 +444,7 @@ func _recruit_screen() -> void:
 		var h := Kit.hbox(10)
 		h.add_child(Actor.new().setup(id, 5))
 		h.add_child(Kit.choice("%s, the %s" % [info["person"], info["name"]],
-			"%s\n\n%s" % [info["pitch"], info["style"]], _choose(id), 420))
+			"%s\n\n%s" % [info["pitch"], info["style"]], _choose(id), 420, true, "recruit"))
 		row.add_child(h)
 	run.recruit(await chosen)
 
@@ -343,8 +457,8 @@ func _rest_screen() -> void:
 	content.add_child(Kit.label("A fire, and nobody hunting you for a few hours.", 26, Kit.TEXT, true))
 	var row := Kit.hbox(24, true)
 	content.add_child(row)
-	row.add_child(Kit.choice("Sleep", "Everyone heals %d%% of their max HP." % int(RunState.REST_HEAL * 100), _choose("sleep"), 380))
-	row.add_child(Kit.choice("Practise", "Upgrade a card in your deck.", _choose("practise"), 380, not run.upgradable().is_empty()))
+	row.add_child(Kit.choice("Sleep", "Everyone heals %d%% of their max HP." % int(RunState.REST_HEAL * 100), _choose("sleep"), 380, true, "rest"))
+	row.add_child(Kit.choice("Practise", "Upgrade a card in your deck.", _choose("practise"), 380, not run.upgradable().is_empty(), "click"))
 	if await chosen == "sleep":
 		run.rest()
 	elif not await _pick_upgrade(true):
@@ -353,8 +467,10 @@ func _rest_screen() -> void:
 
 func _shop_screen() -> void:
 	var stock := run.make_shop()
+	var refresh := false
 	while true:
-		var content := _frame()
+		var content := _frame(true, refresh)
+		refresh = true
 		content.add_child(Kit.label("\"Silver's silver. I write down who I am every night, so mind you don't cheat me.\"", 22, Kit.TEXT, true))
 		var row := Kit.hbox(20, true)
 		content.add_child(row)
@@ -362,7 +478,9 @@ func _shop_screen() -> void:
 			var afford: bool = run.silver >= item["price"]
 			var v := Kit.vbox(4)
 			var view := CardView.new().setup(CardLibrary.make(item["id"], item["up"]), "" if afford else "Not enough silver")
-			view.picked.connect(_choose(item))
+			view.picked.connect(func():
+				_keep_card(view)
+				chosen.emit(item))
 			v.add_child(view)
 			v.add_child(Kit.label("%d silver" % item["price"], 20, Kit.GOLD if afford else Kit.DANGER, true))
 			row.add_child(v)
@@ -371,10 +489,10 @@ func _shop_screen() -> void:
 		var remove := Kit.button("Remove a card (%d)" % run.remove_price(), _choose("remove"), 240)
 		remove.disabled = run.silver < run.remove_price()
 		extras.add_child(remove)
-		var supper := Kit.button("Hot meal, all heal 8 (%d)" % RunState.PRICE_SUPPER, _choose("supper"), 280)
+		var supper := Kit.button("Hot meal, all heal 8 (%d)" % RunState.PRICE_SUPPER, _choose("supper"), 280, "fx_heal")
 		supper.disabled = run.silver < RunState.PRICE_SUPPER
 		extras.add_child(supper)
-		extras.add_child(Kit.button("Leave", _choose("leave")))
+		extras.add_child(Kit.button("Leave", _choose("leave"), 170, "back"))
 		var pick = await chosen
 		if pick is Dictionary:
 			run.silver -= pick["price"]
@@ -382,6 +500,7 @@ func _shop_screen() -> void:
 			stock.erase(pick)
 		elif pick == "remove":
 			var price := run.remove_price()
+			refresh = false # coming back from another screen
 			if await _pick_remove(true):
 				run.silver -= price
 				run.removals += 1
@@ -400,7 +519,7 @@ func _event_screen(id: String) -> void:
 			run.silver >= option.get("needs_silver", 0)))
 	var option: Dictionary = await chosen
 	var screens := run.apply_ops(option["ops"])
-	v = _event_frame(id, option["result"])
+	v = _event_frame(id, option["result"], true)
 	var next := Kit.button("Continue", _choose(true))
 	next.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(next)
@@ -413,7 +532,7 @@ func _event_screen(id: String) -> void:
 			"trait": await _trait_screen()
 
 
-func _event_frame(id: String, text: String) -> VBoxContainer:
+func _event_frame(id: String, text: String, is_result := false) -> VBoxContainer:
 	var content := _frame()
 	var h := Kit.hbox(36, true)
 	content.add_child(h)
@@ -422,7 +541,11 @@ func _event_frame(id: String, text: String) -> VBoxContainer:
 	var v := Kit.vbox(12, true)
 	h.add_child(v)
 	v.add_child(Kit.label(Story.EVENTS[id]["name"], 34, Kit.GOLD))
-	v.add_child(Kit.prose(text, 22, 700))
+	var words := Kit.prose(text, 22, 700)
+	v.add_child(words)
+	Motion.write_out(words)
+	if not is_result:
+		Sfx.play("encounter")
 	return v
 
 
@@ -434,6 +557,7 @@ func _pick_upgrade(can_cancel: bool) -> bool:
 		return true
 	var pick: int = await _pick_card("Choose a card to upgrade. Each is shown as it will be.", indices, true, can_cancel)
 	if pick >= 0:
+		Sfx.play("card_upgrade")
 		run.upgrade_card(pick)
 	return pick >= 0
 
@@ -441,6 +565,7 @@ func _pick_upgrade(can_cancel: bool) -> bool:
 func _pick_remove(can_cancel: bool) -> bool:
 	var pick: int = await _pick_card("Choose a card to remove for good.", range(run.deck.size()), false, can_cancel)
 	if pick >= 0:
+		Sfx.play("card_remove")
 		run.remove_card(pick)
 	return pick >= 0
 
@@ -451,7 +576,7 @@ func _pick_card(title: String, indices: Array, as_upgraded: bool, can_cancel: bo
 	content.add_child(Kit.label(title, 26, Kit.GOLD, true))
 	content.add_child(_card_grid(indices, as_upgraded, func(i): chosen.emit(i)))
 	if can_cancel:
-		content.add_child(Kit.button("Back", _choose(-1)))
+		content.add_child(Kit.button("Back", _choose(-1), 170, "back"))
 	return await chosen
 
 
@@ -469,12 +594,18 @@ func _card_grid(indices: Array, as_upgraded: bool, on_pick: Callable) -> Control
 		var view := CardView.new().setup(CardLibrary.make(run.deck[i]["id"], run.deck[i]["up"] or as_upgraded))
 		view.picked.connect(on_pick.bind(i))
 		flow.add_child(view)
+		# Only the cards on screen need to arrive; the rest are below the fold.
+		if flow.get_child_count() <= 21:
+			Motion.enter(view, 0.03 + 0.018 * flow.get_child_count(), Vector2(0, 40))
 	return scroll
 
 
 ## Look-only view of the deck, laid over whatever screen is showing.
 func _show_deck() -> void:
-	Kit.clear(_overlay)
+	_close_overlay(0.0)
+	_overlay.modulate.a = 0.0
+	_overlay_fade = _overlay.create_tween()
+	_overlay_fade.tween_property(_overlay, "modulate:a", 1.0, FADE)
 	var shade := ColorRect.new()
 	shade.color = Color(0.06, 0.03, 0.10, 0.94)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -490,5 +621,16 @@ func _show_deck() -> void:
 		var cb: Dictionary = run.deck[b]
 		var ids := CardLibrary.CARDS.keys()
 		return ids.find(ca["id"]) < ids.find(cb["id"]))
-	v.add_child(_card_grid(order, false, func(_i): pass))
-	v.add_child(Kit.button("Close", func(): Kit.clear(_overlay)))
+	v.add_child(_card_grid(order, false, func(_i): Sfx.play("card_select")))
+	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))
+
+
+func _close_overlay(time: float) -> void:
+	if _overlay_fade != null:
+		_overlay_fade.kill()
+	if time == 0.0:
+		Kit.clear(_overlay)
+		_overlay.modulate.a = 1.0
+		return
+	_overlay_fade = Motion.fade_out(_overlay, time)
+	_overlay_fade.finished.connect(_close_overlay.bind(0.0))

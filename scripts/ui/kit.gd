@@ -51,7 +51,7 @@ static func prose(text: String, font_size: int, width: int, color: Color = TEXT,
 	return l
 
 
-static func button(text: String, pressed: Callable, width := 170) -> Button:
+static func button(text: String, pressed: Callable, width := 170, sound := "click") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(width, 46)
@@ -75,15 +75,38 @@ static func button(text: String, pressed: Callable, width := 170) -> Button:
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(state, INK)
 	b.add_theme_color_override("font_disabled_color", Color(0.62, 0.58, 0.66))
+	Motion.liven(b, sound)
 	b.pressed.connect(pressed)
 	return b
 
 
+## Turns all sound off and on.
+static func sound_button() -> Button:
+	var b := button("", func(): pass, 44)
+	b.custom_minimum_size.y = 36
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for state in ["normal", "hover", "pressed"]:
+		var sb: StyleBox = b.get_theme_stylebox(state).duplicate()
+		sb.set_content_margin_all(5)
+		b.add_theme_stylebox_override(state, sb)
+	var show_state := func():
+		b.icon = load("res://assets/icons/sound_%s.png" % ("off" if Sfx.muted else "on"))
+		b.tooltip_text = "Sound is %s" % ("off" if Sfx.muted else "on")
+	show_state.call()
+	b.pressed.connect(func():
+		Sfx.set_muted(not Sfx.muted)
+		show_state.call()
+		Sfx.play("confirm"))
+	return b
+
+
 ## A wide choice: bold title, and what it does underneath.
-static func choice(title: String, detail: String, pressed: Callable, width: int, enabled := true) -> Control:
+static func choice(title: String, detail: String, pressed: Callable, width: int, enabled := true, sound := "confirm") -> Control:
 	var b := Button.new()
 	b.disabled = not enabled
 	b.custom_minimum_size = Vector2(width, 0)
+	Motion.liven(b, sound, 1.025)
 	b.pressed.connect(pressed)
 	var normal := panel_box(PANEL_ARCANE)
 	var hover := panel_box(PANEL_GOLD)
@@ -143,9 +166,22 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 
 ## Slides a bar made by hp_bar() to a new value.
 static func set_hp(bar: ProgressBar, hp: int) -> void:
+	if bar.get_meta("hp", int(bar.value)) == hp:
+		return # already there, or on its way
+	bar.set_meta("hp", hp)
 	bar.get_child(0).text = "%d / %d" % [hp, int(bar.max_value)]
-	if bar.is_inside_tree() and int(bar.value) != hp:
-		bar.create_tween().tween_property(bar, "value", hp, 0.2)
+	bar.step = 0.01 # so it slides instead of ticking
+	if bar.is_inside_tree():
+		bar.create_tween().tween_property(bar, "value", hp, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		bar.value = hp
+
+
+## Counts a label's number up or down. `text` holds one %d.
+static func count(l: Label, text: String, from: int, to: int) -> void:
+	l.text = text % from
+	l.create_tween().tween_method(func(n: float): l.text = text % roundi(n), float(from), float(to), 0.5) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 static func vbox(gap := 8, centered := false) -> VBoxContainer:

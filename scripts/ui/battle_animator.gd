@@ -45,6 +45,14 @@ const EFFECT_FX := {
 	"draw": "sparkle", "energy": "sparkle",
 }
 
+## What each effect strip sounds like. Debris is left out: it always comes with a hit.
+const FX_SOUNDS := {
+	"slash": "fx_slash", "slash_up": "fx_slash", "slash_foe": "fx_slash", "claw": "fx_claw",
+	"impact": "fx_impact", "impact_rune": "fx_rune", "impact_arcane": "fx_arcane", "fire": "fx_fire",
+	"ink": "fx_ink", "paper": "fx_paper", "shield": "fx_shield", "heal": "fx_heal", "buff": "fx_buff",
+	"debuff": "fx_debuff", "sparkle": "fx_sparkle",
+}
+
 var heroes := {}
 var foe: Actor
 var foe_id := ""
@@ -147,12 +155,18 @@ func _on_card(e: Dictionary) -> void:
 	if not attacks:
 		_attacker.set_pose("cast")
 		_attacker.travel(Vector2.ZERO, _beat(0.24), 14.0)
+		Sfx.play_varied("cast")
 		await _wait(0.2)
 		return
 	_attacker.set_pose("windup")
-	await _wait(0.2 if _style.get("heavy", false) else 0.13)
+	Sfx.play_varied("cast" if _style["move"] == "cast" else "windup")
+	# Lean away first, so the lunge has something to spring from.
+	var ready_time := 0.2 if _style.get("heavy", false) else 0.13
+	_attacker.travel(Vector2(-12, 0), _beat(ready_time))
+	await _wait(ready_time)
 	if _style["move"] == "cast":
 		return
+	Sfx.play_varied("hop" if _style["move"] == "hop" else "dash")
 	var time: float = _beat(_style["time"])
 	var tw := _attacker.travel(_spot_by_foe(_attacker), time, 60.0 if _style["move"] == "hop" else 0.0)
 	if _style.get("trail", false):
@@ -171,6 +185,7 @@ func _summon(id: String) -> void:
 	_attacker.is_foe = false # it recoils and stands on our side now
 	_attacker.global_position = foe.global_position + Vector2(-150, foe.size.y - _attacker.size.y)
 	_attacker.set_pose("windup")
+	Sfx.play("summon")
 	_attacker.tint(Color(0.7, 1.1, 1.6, 0.0))
 	var tw := _attacker.create_tween()
 	tw.tween_method(func(a: float): _attacker.tint(Color(0.7, 1.1, 1.6, a)), 0.0, 0.8, _beat(0.22))
@@ -207,9 +222,11 @@ func _foe_takes(lost: int, blocked: int) -> void:
 	else:
 		foe.set_pose("hurt")
 		foe.recoil(26.0 if big else 12.0)
+		if big:
+			Sfx.play_varied("fx_heavy")
 		_number("-%d" % lost, foe, Kit.GOLD, 54 if big else 41)
 		if FOE_STYLE[foe_id].has("debris"):
-			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10))
+			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10), false, false)
 	if big:
 		_shake(7.0)
 	await _wait(0.24 if big else 0.15)
@@ -243,6 +260,7 @@ func _on_intent(e: Dictionary) -> void:
 	foe.z_index = 5
 	foe.set_pose("windup")
 	foe.shiver(_beat(0.3), 3.0 if _style.get("heavy", false) else 1.5)
+	Sfx.play_varied("foe_windup")
 	foe_moving.emit(e["name"])
 	await _wait(0.5 if e["attacks"] else 0.35)
 
@@ -267,6 +285,7 @@ func _on_hit(e: Dictionary) -> void:
 		var spot := Vector2(right.global_position.x + right.size.x - 30, right.global_position.y + right.size.y - foe.size.y) - foe.global_position
 		if foe.lunge().distance_to(spot) > 4:
 			foe.set_pose("strike")
+			Sfx.play_varied("dash")
 			await foe.travel(spot, _beat(0.15)).finished
 	foe.set_pose("strike")
 	if _style.has("bolt"):
@@ -283,9 +302,12 @@ func _on_hit(e: Dictionary) -> void:
 	var big: bool = worst > 0 and (worst >= 12 or _style.get("heavy", false))
 	if big:
 		_shake(9.0)
+		Sfx.play_varied("fx_heavy")
 	await _wait(0.34 if big else 0.22)
 	for h in hits:
 		var u: Unit = h["units"][h["target"]]
+		if not u.is_alive():
+			Sfx.play("hero_down")
 		heroes[h["target"]].set_pose("idle" if u.is_alive() else "down")
 
 
@@ -298,6 +320,7 @@ func _hero_takes(h: Dictionary) -> void:
 		_number("Blocked", a, Kit.BLUE, 24)
 		a.recoil(4.0)
 	else:
+		Sfx.play_varied("hero_hurt")
 		a.set_pose("hurt")
 		a.recoil(14.0)
 		_number("-%d" % h["lost"], a, Kit.DANGER, 38)
@@ -308,6 +331,7 @@ func _on_rage(e: Dictionary) -> void:
 	_land(e)
 	foe.set_pose("windup")
 	foe.shiver(0.7, 4.0)
+	Sfx.play("rage")
 	_shake(6.0)
 	for i in 3:
 		_burst("impact_arcane", foe.body_center() + Vector2(randf_range(-80, 80), randf_range(-90, 60)))
@@ -330,6 +354,7 @@ func _on_effect(e: Dictionary) -> void:
 			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Color(0.45, 0.95, 0.55), 32)
 			"block": _number("+%d" % e["amount"], a, Kit.BLUE, 28)
 			"lose_hp":
+				Sfx.play_varied("hero_hurt")
 				a.set_pose("hurt")
 				a.recoil(6.0)
 			"revive": a.set_pose("cast")
@@ -362,10 +387,12 @@ func _send_home() -> void:
 
 func _win() -> void:
 	_foe_gone = true
-	_burst("impact_arcane", foe.body_center())
+	Sfx.play("foe_defeat")
+	_burst("impact_arcane", foe.body_center(), false, false)
 	for i in 4:
-		_burst("buff" if i == 0 else "sparkle", foe.body_center() + Vector2(randf_range(-70, 70), randf_range(-60, 40)))
+		_burst("buff" if i == 0 else "sparkle", foe.body_center() + Vector2(randf_range(-70, 70), randf_range(-60, 40)), false, false)
 	var tw := foe.fade_away(0.9)
+	create_tween().tween_callback(Sfx.play.bind("victory")).set_delay(0.55)
 	for id in heroes:
 		var a: Actor = heroes[id]
 		if a.pose != "down":
@@ -400,8 +427,10 @@ func _strip(path: String) -> TextureRect:
 	return t
 
 
-## Plays a strip once, centred on `at`.
-func _burst(path: String, at: Vector2, mirrored := false) -> void:
+## Plays a strip once, centred on `at`, with its sound.
+func _burst(path: String, at: Vector2, mirrored := false, heard := true) -> void:
+	if heard and FX_SOUNDS.has(path):
+		Sfx.play_varied(FX_SOUNDS[path])
 	var t := _strip(path)
 	t.flip_h = mirrored
 	t.position = (at - t.size / 2).round()
@@ -412,10 +441,17 @@ func _burst(path: String, at: Vector2, mirrored := false) -> void:
 		tw.tween_callback(func(): atlas.region.position.x = i * 32)
 		tw.tween_interval(1.0 / FX_FPS)
 	tw.tween_callback(t.queue_free)
+	# Swell and fade across the strip, which hides the steps between its few frames.
+	var time := frames / FX_FPS
+	t.scale = Vector2.ONE * 0.75
+	var soft := t.create_tween()
+	soft.tween_property(t, "scale", Vector2.ONE * 1.08, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	soft.parallel().tween_property(t, "modulate:a", 0.0, time * 0.35).set_delay(time * 0.65)
 
 
 func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
 	var t := _strip(path)
+	Sfx.play_varied("throw")
 	t.position = from - t.size / 2
 	t.rotation = (to - from).angle()
 	var atlas: AtlasTexture = t.texture
@@ -435,6 +471,9 @@ func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.
 	l.z_index = 1 # over the bursts
 	l.position = over.body_center() + Vector2(-150 + randf_range(-14, 14), -over.size.y * (0.25 if over == foe else 0.6))
 	add_child(l)
+	l.pivot_offset = l.size / 2
+	l.scale = Vector2.ONE * 1.5
+	l.create_tween().tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var tw := l.create_tween()
 	tw.tween_property(l, "position:y", l.position.y - 34, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, time * 0.4).set_delay(time * 0.6)
@@ -445,4 +484,4 @@ func _shake(amount: float) -> void:
 	var at := Vector2(14, 14)
 	var tw := stage.create_tween()
 	tw.tween_method(func(t: float):
-		stage.position = at + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)).round(), 0.0, 1.0, 0.25)
+		stage.position = at + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)), 0.0, 1.0, 0.25)

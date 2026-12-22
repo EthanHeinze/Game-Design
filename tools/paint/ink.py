@@ -36,7 +36,7 @@ def shadow_of(c, k=1.0):
     if hexa(c) in WARM:
         return mix(c, WARM[hexa(c)], k)
     r, g, b = hexa(c)
-    s = (r * 0.70 + 4, g * 0.64 + 4, b * 0.76 + 16)
+    s = (r * 0.58 + 2, g * 0.51 + 2, b * 0.62 + 14)
     return tuple(int(max(0, min(255, o + (v - o) * k))) for o, v in zip((r, g, b), s))
 
 
@@ -47,14 +47,14 @@ def light_of(c, k=1.0):
 
 def gouache(c):
     """Takes the edge off a colour, as white paint would."""
-    return mix(c, (226, 208, 182), 0.13)
+    return mix(c, (226, 208, 182), 0.05)
 
 
 def line_of(c):
     """Ink takes a little of the colour it surrounds."""
     h, l, s = colorsys.rgb_to_hls(*[v / 255 for v in hexa(c)])
     r, g, b = colorsys.hls_to_rgb(h, l * 0.30, min(1, s * 0.7))
-    return mix((int(r * 255), int(g * 255), int(b * 255)), INK, 0.5)
+    return mix((int(r * 255), int(g * 255), int(b * 255)), (40, 26, 28), 0.72)
 
 
 def col(c, a=255):
@@ -211,8 +211,8 @@ class Pen:
         self.c = canvas
         self.w = w
 
-    def fill(self, path, color, shade=0.22, line=True, glow=True, w=None, ink=None, a=255, lit=None):
-        """Flat colour, one crisp shadow, a breath of light on top, then ink."""
+    def fill(self, path, color, shade=0.22, line=True, glow=False, w=None, ink=None, a=255, lit=None):
+        """Flat colour, one crisp shadow, then ink, like a cel. `glow` is for the few soft things."""
         dark, bright = shadow_of(color), light_of(color)
         ink = ink or line_of(color)
         color, dark = gouache(color), gouache(dark)
@@ -227,10 +227,10 @@ class Pen:
                                [(bright, 120), (color, 0), (dark, 55)], [0, 0.5, 1]))
             self.c.drawPaint(p)
         if shade:
-            k = size * shade
+            k = size * shade * 1.35
             self.c.save()
             self.c.clipPath(moved(path, LIGHT[0] * k, LIGHT[1] * k), skia.ClipOp.kDifference, True)
-            self.c.drawPaint(paint(dark, 235))
+            self.c.drawPaint(paint(dark))
             self.c.restore()
         if lit:
             k = size * lit
@@ -244,10 +244,10 @@ class Pen:
 
     def outline(self, path, ink=INK, w=None):
         w = w or self.w
-        self.c.drawPath(path, paint(ink, 255, w * 0.8))
+        self.c.drawPath(path, paint(ink, 255, w * 0.55))
         self.c.save()
         self.c.clipPath(path, skia.ClipOp.kIntersect, True)
-        self.c.clipPath(moved(path, LIGHT[0] * w * 0.7, LIGHT[1] * w * 0.7), skia.ClipOp.kDifference, True)
+        self.c.clipPath(moved(path, LIGHT[0] * w * 0.6, LIGHT[1] * w * 0.6), skia.ClipOp.kDifference, True)
         self.c.drawPaint(paint(ink))
         self.c.restore()
 

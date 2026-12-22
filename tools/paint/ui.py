@@ -125,7 +125,7 @@ def backing(member, w=512, h=296):
 FACES = {
     "warden": (6, -114, 50), "striker": (4, -118, 52), "mender": (8, -106, 52), "hexer": (2, -120, 56), "runesmith": (6, -112, 54),
     "bard": (4, -118, 54), "duelist": (6, -112, 50), "keeper": (4, -104, 54), "sexton": (4, -128, 52),
-    "scarecrow": (0, -204, 86), "hound": (-70, -136, 86), "bellringer": (0, -188, 88), "colossus": (-8, -216, 96), "ink_wraith": (-6, -202, 86),
+    "scarecrow": (0, -204, 86), "hound": (-78, -146, 76), "bellringer": (0, -188, 88), "colossus": (-8, -216, 96), "ink_wraith": (-6, -202, 86),
     "paper_moth": (0, -186, 110), "chained_tome": (0, -150, 124), "archivist": (-4, -210, 84), "court_knight": (4, -212, 86),
     "mirror_jester": (-2, -204, 92), "executioner": (-4, -200, 90), "queen": (0, -216, 82), "odile": (-2, -186, 92),
 }
@@ -134,6 +134,8 @@ FACES = {
 def portraits(name, im, fig, is_foe):
     """portraits/<name>.png: the face, painted in, for cards."""
     x, y, half = FACES[name]
+    sx, sy, mx, my = fig._shape("head", None)
+    x, y, half = x * sx + mx, y * sy + my, half * sx
     s = fig.scale
     w, h = 512, 296
     cx, cy = (x + fig.half) * s, (y + fig.up) * s

@@ -6,7 +6,7 @@ SKIN = {
     "brown": (176, 118, 84), "deep": (138, 92, 70), "pale": (240, 226, 220),
 }
 BLUSH = (236, 122, 104)
-WARM.update({c: mix(c, (188, 92, 84), 0.36) for c in SKIN.values()})
+WARM.update({c: mix(c, (168, 84, 78), 0.46) for c in SKIN.values()})
 
 
 def head_shape(x, y, r, jaw=0.95, d=1):

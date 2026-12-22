@@ -177,7 +177,7 @@ func _build_enemy() -> Control:
 
 
 func _build_plate(u: Unit) -> Control:
-	var v := Kit.vbox(2)
+	var v := Kit.vbox(26) # keeps the marker clear of tall hats
 	v.custom_minimum_size = Vector2(150, 0)
 	v.size_flags_vertical = Control.SIZE_SHRINK_END
 	var marker := Kit.painted(" ", 20, Kit.CORAL)

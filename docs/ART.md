@@ -43,6 +43,14 @@ All in `tools/paint/`: party in `heroes.py`, foes in `foes.py`, faces in `heads.
   the bird nesting on the Colossus. Keep both for any new one. *Odile* as the last boss is the exception:
   she isn't hollowed. She keeps her bun, pen and kind smile, but she floats, and her notebook has come apart.
 
+How they're drawn:
+
+- Shading is two flat tones with a crisp edge, like painted film cels, and lines are thin (`ink.py`).
+  Keep soft gradients for things that glow.
+- `Figure(id, build=(height, head, neck))` sets a hero's proportions: how far to stretch the body, how much
+  to shrink the head, and the point the head shrinks towards. Portraits follow it.
+- Tree leaves are separate shapes in four greens (`tree()` in `scenes.py`), and the brush pass skips them.
+
 ## How they move
 
 There are no animation frames. Each character is one sheet of parts (`assets/rigs/<id>.png`) and a list of

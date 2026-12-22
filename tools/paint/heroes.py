@@ -30,7 +30,7 @@ def hand(pen, x, y, skin, r=5.2):
 
 def warden():
     """Bram: old, broad and patient. The moustache arrived before he did."""
-    f = Figure("warden")
+    f = Figure("warden", build=(1.16, 0.86, (0, -92)))
     blue, steel, gold, skin = (74, 112, 168), (164, 176, 186), (222, 176, 92), SKIN["rosy"]
     p = f.part("cape", "torso", (-4, SHOULDER + 2), (-14, -8), sway=0.55)
     cape = curve([(-20, -88), (6, -90), (12, -60), (6, -8), (-10, -3), (-26, -7), (-40, -4), (-34, -50)])
@@ -101,7 +101,7 @@ def warden():
 
 def striker():
     """Kestrel: quick, light-fingered, never quite standing still."""
-    f = Figure("striker")
+    f = Figure("striker", build=(1.34, 0.76, (2, -92)))
     red, dark, skin = (196, 74, 62), (82, 66, 74), SKIN["tan"]
     p = f.part("cloak", "torso", (-6, -88), (-26, -34), sway=0.8)
     c = curve([(-12, -92), (6, -90), (2, -66), (-10, -40), (-20, -30), (-28, -36), (-38, -32), (-30, -62)])
@@ -209,7 +209,7 @@ def _cone(p, pts, color, folds, **kw):
 
 def mender():
     """Odile: small, bent and busy. Everyone's grandmother, or so she'd like you to think."""
-    f = Figure("mender")
+    f = Figure("mender", build=(1.14, 0.84, (4, -84)))
     green, apron = (104, 146, 96), (240, 226, 196)
     legs(f, (120, 98, 88), (112, 76, 58), 7, 10, hip=-30, size=0.9)
     p = f.part("arm_b", "torso", (16, -74), (32, -56))
@@ -253,7 +253,7 @@ def mender():
 
 def hexer():
     """Vesper: furious, tired, and fourteen kinds of brilliant."""
-    f = Figure("hexer")
+    f = Figure("hexer", build=(1.3, 0.76, (2, -92)))
     plum, skin, hair = (112, 82, 142), SKIN["pale"], (84, 60, 62)
     p = f.part("hair_back", "head", (-4, -120), (-20, -64), sway=0.55)
     h = curve([(-10, -128), (6, -130), (12, -100), (4, -74), (-6, -60), (-12, -66), (-24, -54), (-24, -64), (-34, -60), (-26, -92)])
@@ -315,7 +315,7 @@ def hexer():
 
 def runesmith():
     """Toma: the largest person in any room, and the gentlest."""
-    f = Figure("runesmith")
+    f = Figure("runesmith", build=(1.2, 0.84, (2, -94)))
     skin, brown, apron = SKIN["tan"], (92, 62, 50), (164, 112, 70)
     shirt = (232, 214, 178)
     legs(f, (96, 88, 92), (92, 64, 52), 13, 18, hip=-42, size=1.2)
@@ -373,7 +373,7 @@ def runesmith():
 
 def bard():
     """Linnet: five foot nothing and louder than the weather."""
-    f = Figure("bard")
+    f = Figure("bard", build=(1.28, 0.77, (2, -92)))
     pink, skin, hair, teal = (222, 124, 140), SKIN["brown"], (92, 58, 48), (92, 168, 168)
     p = f.part("ribbons", "torso", (-8, -56), (-46, -28), sway=1.1, wind=1.8)
     for pts, c in (([(-6, -58), (-24, -50), (-40, -32), (-54, -30), (-48, -24), (-36, -24), (-18, -44)], teal), ([(-6, -58), (-18, -42), (-28, -20), (-42, -12), (-34, -8), (-20, -16), (-10, -40)], (238, 194, 96)),
@@ -433,7 +433,7 @@ def bard():
 
 def duelist():
     """Ansel: immaculate. He has been waiting in a field for a year."""
-    f = Figure("duelist")
+    f = Figure("duelist", build=(1.36, 0.76, (2, -94)))
     coat, skin, hair, cream = (126, 148, 176), SKIN["fair"], (54, 46, 58), (248, 240, 222)
     p = f.part("tails", "torso", (-4, -60), (-18, -14), sway=0.6)
     t = curve([(-14, -64), (10, -62), (6, -36), (-2, -12, 0), (-12, -24), (-24, -10, 0), (-24, -38)])
@@ -489,7 +489,7 @@ def duelist():
 
 def keeper():
     """Hob, and Biscuit, who is in charge."""
-    f = Figure("keeper")
+    f = Figure("keeper", build=(1.2, 0.82, (-10, -90)))
     olive, skin, white = (138, 144, 84), SKIN["rosy"], (242, 236, 222)
     B = -12
     legs(f, (124, 96, 74), (108, 76, 56), 8, 12, size=1.0, x=B)
@@ -561,7 +561,7 @@ def keeper():
 
 def sexton():
     """Morrow: buries everybody properly. Somebody should."""
-    f = Figure("sexton", extent=(170, 240, 60))
+    f = Figure("sexton", build=(1.24, 0.8, (2, -102)), extent=(170, 240, 60))
     coat, skin, grey = (122, 92, 78), SKIN["deep"], (196, 190, 188)
     p = f.part("plait", "head", (-12, -126), (-24, -66), sway=0.45, wind=0.6)
     for i in range(6):

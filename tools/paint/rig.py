@@ -19,10 +19,26 @@ PAD = 3
 
 
 class Figure:
-    def __init__(self, name, scale=3.0, ink=1.15, extent=(170, 230, 60)):
+    def __init__(self, name, scale=3.0, ink=1.15, extent=(170, 230, 60), build=None):
         self.name, self.scale, self.ink = name, scale, ink
         self.half, self.up, self.down = extent
+        self.build = build  # (how much longer the body is than drawn, how big the head is, the neck), or None
         self.parts = []
+
+    def _shape(self, name, parent):
+        """Turns the body drawn into the body wanted: (scale x, scale y, move x, move y)."""
+        if not self.build:
+            return (1, 1, 0, 0)
+        chain = [name]
+        while parent:
+            chain.append(parent)
+            parent = next(p["parent"] for p in self.parts + [{"name": parent, "parent": None}] if p["name"] == parent)
+        if any(n.startswith("pet") for n in chain):
+            return (1, 1, 0, 0)
+        long, head, (x, y) = self.build
+        if "head" not in chain:
+            return (1, long, 0, 0)
+        return (head, head, x - x * head, y * long - y * head)
 
     def part(self, name, parent=None, pivot=(0, 0), tip=None, sway=0.0, face=None, wind=1.0):
         """Starts a part and returns the pen to draw it with.
@@ -34,6 +50,11 @@ class Figure:
         c = s.getCanvas()
         c.scale(self.scale, self.scale)
         c.translate(self.half, self.up)
+        sx, sy, mx, my = self._shape(name, parent)
+        c.translate(mx, my)
+        c.scale(sx, sy)
+        pivot = (round(pivot[0] * sx + mx, 2), round(pivot[1] * sy + my, 2))
+        tip = tip and (round(tip[0] * sx + mx, 2), round(tip[1] * sy + my, 2))
         self.parts.append({"name": name, "parent": parent, "pivot": pivot, "tip": tip, "sway": sway,
                            "face": face, "wind": wind, "surface": s})
         return Pen(c, self.ink)

@@ -31,6 +31,7 @@ class Layer:
         self.c = self.s.getCanvas()
         self.c.scale(S, S)
         self.r = np.random.default_rng(seed)
+        self.crisp = []  # (x, y, radius) of leaves the brush pass must not smear
 
     def u(self, a, b):
         return float(self.r.uniform(a, b))
@@ -96,6 +97,16 @@ def gouache(a, seed, sizes=(26, 13, 6), density=1.0, jitter=7, strength=0.8, kee
     return img
 
 
+def crisp_mask(L):
+    if not L.crisp:
+        return None
+    s = surface(L.w * S, L.h * S)
+    s.getCanvas().scale(S, S)
+    for x, y, r in L.crisp:
+        s.getCanvas().drawPath(oval(x, y, r), paint((255, 255, 255)))
+    return pixels(s)[..., 3].astype(np.float32) / 255
+
+
 # ------------------------------------------------------------------ things in a landscape
 
 def cumulus(L, cx, base, w, h, lit, mid, dark, n=150, lean=0.0):
@@ -159,30 +170,53 @@ def hill(L, f, top, bottom, y1=H, light=None, step=16):
     return path
 
 
-def tree(L, x, y, r, leaf, trunk=(104, 78, 66), light=(255, 246, 180), n=9, dabs=1.0, lean=0.0):
-    """Clumps of leaves, dark underneath and dappled on top."""
+def leaf_shape(x, y, size, turn):
+    """One brush dab in the shape of a leaf."""
+    a = math.radians(turn)
+    ux, uy = math.cos(a) * size, math.sin(a) * size
+    path = skia.Path()
+    path.moveTo(x - ux, y - uy)
+    path.quadTo(x - uy * 0.62, y + ux * 0.62, x + ux, y + uy)
+    path.quadTo(x + uy * 0.62, y - ux * 0.62, x - ux, y - uy)
+    return path
+
+
+def tree(L, x, y, r, leaf, trunk=(92, 64, 52), light=(255, 240, 130), n=9, dabs=1.0, lean=0.0):
+    """Sprays of separate leaves in four flat greens: almost black inside, sunlit on the upper left."""
+    deep, dark = mix(leaf, (10, 30, 44), 0.72), mix(leaf, (14, 46, 50), 0.46)
+    sunny = mix(leaf, light, 0.46)
     if trunk:
-        L.fill(limb([(x, y + 2, r * 0.20), (x + lean * r * 0.4, y - r * 0.7, r * 0.14), (x + lean * r, y - r * 1.4, r * 0.08)]), trunk)
-        L.fill(limb([(x - r * 0.05, y, r * 0.06), (x - r * 0.04 + lean * r * 0.4, y - r * 0.8, r * 0.04)]), light_of(trunk), 160)
+        t = limb([(x - r * 0.04, y + 3, r * 0.24), (x + lean * r * 0.3, y - r * 0.6, r * 0.15), (x + lean * r, y - r * 1.4, r * 0.09)])
+        L.fill(t, shadow_of(trunk))
+        L.fill(limb([(x - r * 0.10, y + 2, r * 0.09), (x - r * 0.04 + lean * r * 0.3, y - r * 0.6, r * 0.06), (x - r * 0.02 + lean * r, y - r * 1.3, r * 0.03)]), light_of(trunk, 0.7))
+        for k in (-1, 1):
+            L.fill(limb([(x + lean * r * 0.5, y - r * 0.8, r * 0.08), (x + k * r * 0.35 + lean * r, y - r * 1.35, r * 0.04)]), shadow_of(trunk))
     clumps = []
     for i in range(n):
         a = i / n * 6.28 + L.u(-0.3, 0.3)
-        d = L.u(0.3, 0.75)
-        clumps.append((x + lean * r + math.cos(a) * r * d, y - r * 1.75 + math.sin(a) * r * d * 0.8, r * L.u(0.42, 0.6)))
-    clumps.append((x + lean * r, y - r * 1.8, r * 0.7))
+        d = L.u(0.35, 0.80)
+        clumps.append((x + lean * r + math.cos(a) * r * d * 1.1, y - r * 1.75 + math.sin(a) * r * d * 0.8, r * L.u(0.34, 0.5)))
+    clumps.append((x + lean * r, y - r * 1.8, r * 0.6))
     clumps.sort(key=lambda c: c[1])
-    dark, hi = shadow_of(leaf, 1.25), mix(leaf, light, 0.42)
+    L.crisp += [(cx, cy, cr * 1.2) for cx, cy, cr in clumps]
+    size = max(1.6, r * 0.062)
+    many = min(420, 60 + r * 2.6) * dabs
     for cx, cy, cr in clumps:
-        L.fill(oval(cx, cy, cr, cr * 0.86), dark)
+        for _ in range(int(many * 0.5)):   # the ragged dark mass behind
+            a, d = L.u(0, 6.28), math.sqrt(L.u(0, 1)) * cr * 1.08
+            L.fill(leaf_shape(cx + math.cos(a) * d, cy + math.sin(a) * d * 0.88, size * 1.5, L.u(0, 180)), deep)
+        L.fill(oval(cx, cy, cr * 0.9, cr * 0.76), deep)
     for cx, cy, cr in clumps:
-        L.fill(oval(cx - cr * 0.10, cy - cr * 0.14, cr * 0.86, cr * 0.72), mix(dark, leaf, 0.75))
-        for _ in range(int(cr * 2.4 * dabs)):
-            a, d = L.u(0, 6.28), math.sqrt(L.u(0, 1)) * cr * 1.05
-            px, py = cx + math.cos(a) * d, cy + math.sin(a) * d * 0.86
-            lit = (-(px - cx) * 0.5 - (py - cy)) / cr
-            c = mix(leaf, hi, min(1, lit * 1.3)) if lit > 0 else mix(leaf, dark, min(1, -lit * 1.2))
-            s = L.u(0.045, 0.085) * r
-            L.fill(oval(px, py, s * 1.5, s, L.u(0, 180)), c)
+        spots = []
+        for _ in range(int(many)):
+            a, d = L.u(0, 6.28), math.sqrt(L.u(0, 1)) * cr
+            px, py = math.cos(a) * d, math.sin(a) * d * 0.88
+            spots.append((px, py, (-px * 0.62 - py * 0.78) / cr + L.u(-0.24, 0.24)))
+        spots.sort(key=lambda q: q[2])     # sunlit leaves lie on top
+        for px, py, lit in spots:
+            c = sunny if lit > 0.62 else leaf if lit > 0.12 else dark if lit > -0.38 else None
+            if c:                           # leaves hang outwards and down
+                L.fill(leaf_shape(cx + px, cy + py, size * L.u(0.8, 1.25), math.degrees(math.atan2(py + cr * 0.55, px)) + L.u(-28, 28)), c)
 
 
 def grass(L, y0, y1, lo, hi, n=2600, tall=(8, 26), lean=0.25, x0=0, x1=None, tip=None):
@@ -519,7 +553,7 @@ def build(name):
         elif key == "sky":
             a = gouache(a, 7, (44, 20), 1.0, 4, 0.7) if name in ("valley", "fields", "archive") else gouache(a, 7, (40,), 0.8, 3, 0.35)
         else:
-            a = gouache(a, SEEDS[key], (18, 8, 4), 0.55, 6, 0.6)
+            a = gouache(a, SEEDS[key], (18, 8, 4), 0.55, 6, 0.6, keep=crisp_mask(L))
         im = Image.fromarray(a)
         if key == "sky":
             im = im.convert("RGB")

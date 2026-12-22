@@ -192,8 +192,8 @@ func _title_screen() -> void:
 		v.add_child(Kit.label("A grieving queen is erasing her kingdom. Three people still remember it.", 24, Kit.TEXT, true))
 		var row := Kit.hbox(24, true)
 		row.custom_minimum_size.y = 250
-		for id in ["sprites/warden", "sprites/striker", "sprites/mender", "sprites/queen"]:
-			var pic := Kit.picture(id, 5)
+		for id in ["warden", "striker", "mender", "queen"]:
+			var pic := Actor.new().setup(id, 5)
 			pic.size_flags_vertical = Control.SIZE_SHRINK_END
 			row.add_child(pic)
 		v.add_child(row)
@@ -234,7 +234,7 @@ func _story(text: String, title: String, art := "", button := "Continue") -> voi
 		var col := Kit.vbox(4, true)
 		var ids: Array = run.member_ids() if run != null else PartyLibrary.STARTING_PARTY
 		for id in ids:
-			col.add_child(Kit.picture("sprites/%s" % id, 5 if ids.size() < 4 else 4))
+			col.add_child(Actor.new().setup(id, 5 if ids.size() < 4 else 4))
 		h.add_child(col)
 	var v := Kit.vbox(18, true)
 	h.add_child(v)
@@ -313,7 +313,7 @@ func _trait_screen() -> void:
 		var info: Dictionary = PartyLibrary.MEMBERS[c["member"]]
 		var t: Dictionary = PartyLibrary.TRAITS[c["trait"]]
 		var v := Kit.vbox(8)
-		v.add_child(Kit.picture("sprites/%s" % c["member"], 5))
+		v.add_child(Actor.new().setup(c["member"], 5))
 		v.add_child(Kit.choice("%s: %s" % [info["person"], t["name"]], t["text"], _choose(c), 340))
 		row.add_child(v)
 	run.learn_trait(await chosen)
@@ -328,7 +328,7 @@ func _recruit_screen() -> void:
 	for id in run.recruits_available():
 		var info: Dictionary = PartyLibrary.MEMBERS[id]
 		var h := Kit.hbox(10)
-		h.add_child(Kit.picture("sprites/%s" % id, 5))
+		h.add_child(Actor.new().setup(id, 5))
 		h.add_child(Kit.choice("%s, the %s" % [info["person"], info["name"]],
 			"%s\n\n%s" % [info["pitch"], info["style"]], _choose(id), 420))
 		row.add_child(h)

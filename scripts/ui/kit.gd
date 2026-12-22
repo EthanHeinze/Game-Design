@@ -141,6 +141,13 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 	return bar
 
 
+## Slides a bar made by hp_bar() to a new value.
+static func set_hp(bar: ProgressBar, hp: int) -> void:
+	bar.get_child(0).text = "%d / %d" % [hp, int(bar.max_value)]
+	if bar.is_inside_tree() and int(bar.value) != hp:
+		bar.create_tween().tween_property(bar, "value", hp, 0.2)
+
+
 static func vbox(gap := 8, centered := false) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", gap)

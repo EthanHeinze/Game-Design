@@ -6,6 +6,9 @@ extends RefCounted
 signal changed
 signal log_added(text: String)
 signal combat_ended(won: bool)
+## Each thing that happens, in order, so the screen can act it out. `event` has a "type" (see
+## BattleAnimator) and "units": how everyone stood right after it, by id.
+signal happened(event: Dictionary)
 
 enum Phase { PLAYER_TURN, ENEMY_TURN, WON, LOST }
 
@@ -165,6 +168,7 @@ func play_card(hand_index: int, target_id: String = "") -> bool:
 	hand.remove_at(hand_index)
 	energy -= card.cost
 	_log("%s: %s." % [_source_name(card), card.name])
+	_tell("card", {"card": card})
 	for effect in card.effects:
 		if effect.get("relay", false) and not relay:
 			continue
@@ -186,8 +190,10 @@ func end_turn() -> void:
 	phase = Phase.ENEMY_TURN
 	enemy.block = 0
 	if enemy.burn > 0:
-		_log("  Burn deals %d." % enemy.lose_hp(enemy.burn))
+		var burned := enemy.lose_hp(enemy.burn)
+		_log("  Burn deals %d." % burned)
 		enemy.burn -= 1
+		_tell("burned", {"lost": burned})
 	if _check_end():
 		changed.emit()
 		return
@@ -256,6 +262,7 @@ func _maybe_change_phase() -> void:
 	enemy_pattern = foe["pattern_2"]
 	intent_index = 0
 	_log(foe["phase_2_line"])
+	_tell("rage")
 
 
 func _reveal_intent() -> void:
@@ -270,6 +277,7 @@ func _enemy_act() -> void:
 	var intent := current_intent()
 	var aimed := threatened_member()
 	_log("%s uses %s." % [enemy.display_name, intent["name"]])
+	_tell("intent", {"name": intent["name"], "attacks": not intent_attack().is_empty()})
 	for act in intent["acts"]:
 		var amount := int(act.get("amount", 0))
 		var targets: Array[Unit] = living_party()
@@ -286,28 +294,37 @@ func _enemy_act() -> void:
 			"strength":
 				enemy.strength += amount
 				_log("  Its hits now deal +%d." % enemy.strength)
+				_tell_effect("strength", [enemy], amount)
 			"block":
 				enemy.gain_block(amount)
 				_log("  It gains %d Block." % amount)
+				_tell_effect("block", [enemy], amount)
 			"heal":
-				_log("  It heals %d." % enemy.heal(amount))
+				var healed := enemy.heal(amount)
+				_log("  It heals %d." % healed)
+				_tell_effect("heal", [enemy], healed)
 			"weaken":
 				for u in targets:
 					u.weakened += amount
+				_tell_effect("weaken", targets, amount)
 			"expose":
 				for u in targets:
 					u.exposed += amount
+				_tell_effect("expose", targets, amount)
 			"forget":
 				for i in amount:
 					draw_pile.insert(rng.randi_range(0, draw_pile.size()), CardLibrary.make("forgotten"))
 				_log("  %d Forgotten slipped into your deck." % amount)
+				_tell_effect("forget", living_party(), amount)
 
 
 func _hit(u: Unit, dmg: int) -> void:
+	var blocked := mini(u.block, dmg)
 	var lost := u.take_damage(dmg)
-	_log("  %s takes %d (%d blocked)." % [u.display_name, lost, dmg - lost])
+	_log("  %s takes %d (%d blocked)." % [u.display_name, lost, blocked])
+	_tell("hit", {"target": u.id, "lost": lost, "blocked": blocked})
 	if "spiked_shield" in u.traits:
-		enemy.take_damage(4)
+		_tell("thorns", {"lost": enemy.take_damage(4)})
 	if not u.is_alive():
 		u.taunting = false
 		_log("  %s is down! Their cards can't be played." % u.display_name)
@@ -339,7 +356,9 @@ func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
 			if owner != null and "green_thumb" in owner.traits:
 				amount += 2
 			for u in targets:
-				_log("  %s heals %d." % [u.display_name, u.heal(amount)])
+				var healed := u.heal(amount)
+				_log("  %s heals %d." % [u.display_name, healed])
+				_tell_effect("heal", [u], healed)
 		"strength":
 			for u in targets:
 				u.strength += amount
@@ -352,6 +371,7 @@ func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
 				if not u.is_alive():
 					u.hp = mini(amount, u.max_hp)
 					_log("  %s is back on their feet." % u.display_name)
+					targets.assign([u])
 					break
 		"lose_hp":
 			# Paid in blood, but it can't down the person paying.
@@ -364,8 +384,14 @@ func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
 		"taunt":
 			for u in party:
 				u.taunting = u == owner
+			targets.assign([owner])
 		_:
 			push_error("Unknown effect type: %s" % effect["type"])
+	match effect["type"]:
+		"damage", "damage_from_block", "damage_from_burn", "heal": pass # told as they landed
+		"expose", "weaken", "burn": _tell_effect(effect["type"], [enemy], amount)
+		"draw", "energy": _tell_effect(effect["type"], [owner] if owner != null else [], amount)
+		_: _tell_effect(effect["type"], targets, amount)
 
 
 func _strike(owner: Unit, amount: int) -> void:
@@ -379,7 +405,10 @@ func _strike(owner: Unit, amount: int) -> void:
 	elif enemy.exposed > 0:
 		dmg = int(floor(dmg * 1.5))
 	attacked_this_turn = true
-	_log("  %s takes %d." % [enemy.display_name, enemy.take_damage(dmg)])
+	var blocked := mini(enemy.block, dmg)
+	var lost := enemy.take_damage(dmg)
+	_log("  %s takes %d." % [enemy.display_name, lost])
+	_tell("strike", {"lost": lost, "blocked": blocked})
 
 
 func _source_name(card: CardDef) -> String:
@@ -426,3 +455,18 @@ func _check_end() -> bool:
 
 func _log(text: String) -> void:
 	log_added.emit(text)
+
+
+func _tell_effect(kind: String, targets: Array, amount: int) -> void:
+	_tell("effect", {"kind": kind, "targets": targets.map(func(u): return u.id), "amount": amount})
+
+
+func _tell(type: String, info := {}) -> void:
+	if not happened.has_connections():
+		return # nobody is watching, e.g. the balance sim
+	var units := {enemy.id: enemy.copy()}
+	for u in party:
+		units[u.id] = u.copy()
+	info["type"] = type
+	info["units"] = units
+	happened.emit(info)

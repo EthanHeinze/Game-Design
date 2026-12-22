@@ -1,0 +1,448 @@
+class_name BattleAnimator
+extends Control
+## Acts out what CombatState reports. The rules resolve instantly; this queues each `happened`
+## event and plays them in order, handing out unit snapshots so the bars move when the hit lands.
+## It never changes the rules, and the player can keep playing cards while it catches up.
+
+## Show these units' numbers now.
+signal units_changed(units: Dictionary)
+## The foe has started this move.
+signal foe_moving(move: String)
+## Everything queued before the matching sync() call has been shown.
+signal synced(what: String)
+signal drained
+
+const FX_SCALE := 5
+const FX_FPS := 18.0
+
+## How each member attacks. "move" is dash, hop or cast (stays put and throws "bolt").
+const HERO_STYLE := {
+	"warden": {"move": "dash", "fx": ["impact"], "time": 0.17},
+	"striker": {"move": "dash", "fx": ["slash", "slash_up"], "time": 0.11, "trail": true},
+	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.24},
+	"hexer": {"move": "cast", "fx": ["fire"], "bolt": "bolt_fire"},
+	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.26, "heavy": true},
+	"echo": {"move": "echo", "fx": ["impact_arcane"]},
+}
+## Same for foes. "debris" is what flies off them when they're hit.
+const FOE_STYLE := {
+	"scarecrow": {"move": "dash", "fx": "claw", "debris": "straw"},
+	"hound": {"move": "dash", "fx": "claw"},
+	"bellringer": {"move": "dash", "fx": "impact", "heavy": true},
+	"colossus": {"move": "dash", "fx": "impact", "debris": "stone", "heavy": true},
+	"ink_wraith": {"move": "cast", "fx": "ink", "bolt": "bolt_ink", "debris": "ink"},
+	"paper_moth": {"move": "cast", "fx": "paper", "bolt": "bolt_paper", "debris": "paper"},
+	"chained_tome": {"move": "dash", "fx": "claw", "debris": "paper"},
+	"archivist": {"move": "dash", "fx": "slash_foe", "debris": "paper"},
+	"court_knight": {"move": "dash", "fx": "slash_foe"},
+	"mirror_jester": {"move": "cast", "fx": "impact", "bolt": "knife"},
+	"executioner": {"move": "dash", "fx": "slash_foe", "heavy": true},
+	"queen": {"move": "cast", "fx": "impact_arcane", "bolt": "bolt_arcane"},
+}
+const EFFECT_FX := {
+	"block": "shield", "heal": "heal", "strength": "buff", "taunt": "buff", "expose": "debuff",
+	"weaken": "debuff", "forget": "debuff", "burn": "fire", "cleanse": "sparkle", "revive": "sparkle",
+	"draw": "sparkle", "energy": "sparkle",
+}
+
+var heroes := {}
+var foe: Actor
+var foe_id := ""
+var stage: Control
+
+var _queue: Array[Dictionary] = []
+var _playing := false
+var _attacker: Actor
+var _style := {}
+var _swing := 0
+var _foe_down := false
+var _foe_gone := false
+
+
+## `p_stage` is what shakes on heavy hits.
+func setup(p_heroes: Dictionary, p_foe: Actor, p_foe_id: String, p_stage: Control) -> void:
+	heroes = p_heroes
+	foe = p_foe
+	foe_id = p_foe_id
+	stage = p_stage
+	top_level = true
+	z_index = 20
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func push(event: Dictionary) -> void:
+	_queue.append(event)
+	if not _playing:
+		_playing = true
+		# Start once the rules have finished, so each blow can see what follows it.
+		_run.call_deferred()
+
+
+func sync(what: String) -> void:
+	push({"type": "sync", "what": what})
+
+
+func is_busy() -> bool:
+	return _playing
+
+
+func has_more() -> bool:
+	return not _queue.is_empty()
+
+
+func _run() -> void:
+	while not _queue.is_empty():
+		var e: Dictionary = _queue.pop_front()
+		match e["type"]:
+			"card": await _on_card(e)
+			"strike": await _on_strike(e)
+			"intent": await _on_intent(e)
+			"hit": await _on_hit(e)
+			"thorns": await _on_thorns(e)
+			"burned": await _on_burned(e)
+			"effect": await _on_effect(e)
+			"rage": await _on_rage(e)
+			"sync":
+				await _send_home()
+				if _foe_down and not _foe_gone:
+					await _win()
+				synced.emit(e["what"])
+	_playing = false
+	drained.emit()
+
+
+func _land(e: Dictionary) -> void:
+	_foe_down = not e["units"][foe_id].is_alive()
+	units_changed.emit(e["units"])
+
+
+## Real seconds for a beat of `t`; hurries when the player is playing faster than we can show.
+func _beat(t: float) -> float:
+	var waiting := 0
+	for e in _queue:
+		waiting += int(e["type"] == "card")
+	return t / (1.0 + 0.6 * mini(waiting, 3))
+
+
+func _wait(t: float) -> void:
+	# A tween dies with this node, so leaving the screen never resumes a dead coroutine.
+	var tw := create_tween()
+	tw.tween_interval(_beat(t))
+	await tw.finished
+
+
+# ------------------------------------------------------------------ the party acts
+
+func _on_card(e: Dictionary) -> void:
+	await _send_home()
+	var card: CardDef = e["card"]
+	_swing = 0
+	_style = HERO_STYLE[card.owner_id]
+	var attacks := _next_is("strike", ["effect"])
+	if card.owner_id == "echo":
+		await _summon(card.id.trim_prefix("echo_"))
+		return
+	_attacker = heroes[card.owner_id]
+	_attacker.z_index = 5
+	if not attacks:
+		_attacker.set_pose("cast")
+		_attacker.travel(Vector2.ZERO, _beat(0.24), 14.0)
+		await _wait(0.2)
+		return
+	_attacker.set_pose("windup")
+	await _wait(0.2 if _style.get("heavy", false) else 0.13)
+	if _style["move"] == "cast":
+		return
+	var time: float = _beat(_style["time"])
+	var tw := _attacker.travel(_spot_by_foe(_attacker), time, 60.0 if _style["move"] == "hop" else 0.0)
+	if _style.get("trail", false):
+		for i in 3:
+			_attacker.afterimage(self)
+			await _wait(_style["time"] / 3.0)
+	if tw.is_running():
+		await tw.finished
+
+
+## Bound spirits fight as a ghost of what they were.
+func _summon(id: String) -> void:
+	_attacker = Actor.new().setup(id, 4)
+	add_child(_attacker)
+	_attacker.face_other_way()
+	_attacker.is_foe = false # it recoils and stands on our side now
+	_attacker.global_position = foe.global_position + Vector2(-150, foe.size.y - _attacker.size.y)
+	_attacker.set_pose("windup")
+	_attacker.tint(Color(0.7, 1.1, 1.6, 0.0))
+	var tw := _attacker.create_tween()
+	tw.tween_method(func(a: float): _attacker.tint(Color(0.7, 1.1, 1.6, a)), 0.0, 0.8, _beat(0.22))
+	await _wait(0.34)
+
+
+func _spot_by_foe(a: Actor) -> Vector2:
+	return Vector2(foe.global_position.x + 34 - a.size.x, foe.global_position.y + foe.size.y - a.size.y) - a.global_position
+
+
+func _on_strike(e: Dictionary) -> void:
+	if _attacker == null:
+		return
+	if _swing > 0:
+		_attacker.set_pose("windup")
+		await _wait(0.07)
+	_attacker.set_pose("strike")
+	if _style["move"] == "echo":
+		_attacker.travel(Vector2(36, 0), _beat(0.06))
+	elif _style.has("bolt"):
+		await _throw(_style["bolt"], _attacker.body_center() + Vector2(50, 0), foe.body_center(), 0.17)
+	var effects: Array = _style["fx"]
+	_burst(effects[_swing % effects.size()], foe.body_center() + Vector2(randf_range(-26, 14), randf_range(-26, 26)))
+	_swing += 1
+	_land(e)
+	await _foe_takes(e["lost"], e["blocked"])
+
+
+func _foe_takes(lost: int, blocked: int) -> void:
+	var big: bool = lost >= 12 or _style.get("heavy", false)
+	if lost == 0:
+		_burst("shield", foe.body_center())
+		_number("Blocked" if blocked > 0 else "0", foe, Kit.BLUE, 28)
+	else:
+		foe.set_pose("hurt")
+		foe.recoil(26.0 if big else 12.0)
+		_number("-%d" % lost, foe, Kit.GOLD, 54 if big else 41)
+		if FOE_STYLE[foe_id].has("debris"):
+			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10))
+	if big:
+		_shake(7.0)
+	await _wait(0.24 if big else 0.15)
+	if not _foe_down:
+		foe.set_pose("idle")
+
+
+func _on_burned(e: Dictionary) -> void:
+	_burst("fire", foe.body_center() + Vector2(-24, 20))
+	_burst("fire", foe.body_center() + Vector2(28, 40))
+	_land(e)
+	_style = {}
+	await _foe_takes(e["lost"], 0)
+	await _wait(0.2)
+
+
+func _on_thorns(e: Dictionary) -> void:
+	_burst("impact_rune", foe.body_center() + Vector2(-60, 0))
+	_number("-%d" % e["lost"], foe, Kit.GOLD, 32)
+	_land(e)
+	await _wait(0.08)
+
+
+# ------------------------------------------------------------------ the foe acts
+
+func _on_intent(e: Dictionary) -> void:
+	await _send_home()
+	_swing = 0
+	_style = FOE_STYLE[foe_id]
+	_attacker = foe
+	foe.z_index = 5
+	foe.set_pose("windup")
+	foe.shiver(_beat(0.3), 3.0 if _style.get("heavy", false) else 1.5)
+	foe_moving.emit(e["name"])
+	await _wait(0.5 if e["attacks"] else 0.35)
+
+
+func _on_hit(e: Dictionary) -> void:
+	# A blow against the whole party lands on everyone at once.
+	var hits := [e]
+	var seen := [e["target"]]
+	while not _queue.is_empty() and _queue[0]["type"] == "hit" and not _queue[0]["target"] in seen:
+		seen.append(_queue[0]["target"])
+		hits.append(_queue.pop_front())
+	if _swing > 0:
+		foe.set_pose("windup")
+		await _wait(0.1)
+	var first: Actor = heroes[e["target"]]
+	if _style["move"] == "dash":
+		# Reach the target, or the front of the group.
+		var right := first
+		for h in hits:
+			if heroes[h["target"]].global_position.x > right.global_position.x:
+				right = heroes[h["target"]]
+		var spot := Vector2(right.global_position.x + right.size.x - 30, right.global_position.y + right.size.y - foe.size.y) - foe.global_position
+		if foe.lunge().distance_to(spot) > 4:
+			foe.set_pose("strike")
+			await foe.travel(spot, _beat(0.15)).finished
+	foe.set_pose("strike")
+	if _style.has("bolt"):
+		var from := foe.body_center() + Vector2(-90, 0)
+		for h in hits.slice(1):
+			_throw(_style["bolt"], from, heroes[h["target"]].body_center(), 0.2)
+		await _throw(_style["bolt"], from, first.body_center(), 0.2)
+	_swing += 1
+	_land(hits[-1])
+	var worst := 0
+	for h in hits:
+		_hero_takes(h)
+		worst = maxi(worst, h["lost"])
+	var big: bool = worst > 0 and (worst >= 12 or _style.get("heavy", false))
+	if big:
+		_shake(9.0)
+	await _wait(0.34 if big else 0.22)
+	for h in hits:
+		var u: Unit = h["units"][h["target"]]
+		heroes[h["target"]].set_pose("idle" if u.is_alive() else "down")
+
+
+func _hero_takes(h: Dictionary) -> void:
+	var a: Actor = heroes[h["target"]]
+	_burst(_style["fx"], a.body_center() + Vector2(randf_range(-8, 8), randf_range(-8, 8)), true)
+	if h["blocked"] > 0:
+		_burst("shield", a.body_center() + Vector2(12, 0))
+	if h["lost"] == 0:
+		_number("Blocked", a, Kit.BLUE, 24)
+		a.recoil(4.0)
+	else:
+		a.set_pose("hurt")
+		a.recoil(14.0)
+		_number("-%d" % h["lost"], a, Kit.DANGER, 38)
+
+
+func _on_rage(e: Dictionary) -> void:
+	await _send_home()
+	_land(e)
+	foe.set_pose("windup")
+	foe.shiver(0.7, 4.0)
+	_shake(6.0)
+	for i in 3:
+		_burst("impact_arcane", foe.body_center() + Vector2(randf_range(-80, 80), randf_range(-90, 60)))
+		await _wait(0.2)
+	foe.set_pose("idle")
+
+
+# ------------------------------------------------------------------ everything else
+
+func _on_effect(e: Dictionary) -> void:
+	if not _next_is("strike", ["effect"]) and not _next_is("hit", ["effect"]):
+		if _attacker != null and _attacker.lunge().length() > 40:
+			await _send_home()
+	_land(e)
+	var kind: String = e["kind"]
+	for id in e["targets"]:
+		var a: Actor = foe if id == foe_id else heroes[id]
+		_burst(EFFECT_FX.get(kind, "sparkle"), a.body_center() + Vector2(0, -6))
+		match kind:
+			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Color(0.45, 0.95, 0.55), 32)
+			"block": _number("+%d" % e["amount"], a, Kit.BLUE, 28)
+			"lose_hp":
+				a.set_pose("hurt")
+				a.recoil(6.0)
+			"revive": a.set_pose("cast")
+			"expose", "weaken", "burn": a.shiver(_beat(0.2))
+	await _wait(0.2)
+	for id in e["targets"]:
+		if kind in ["lose_hp", "revive"]:
+			heroes[id].set_pose("idle")
+
+
+func _send_home() -> void:
+	if _attacker == null:
+		return
+	var a := _attacker
+	_attacker = null
+	if a.get_parent() == self: # a summoned echo
+		var tw := a.create_tween()
+		tw.tween_method(func(v: float): a.tint(Color(0.7, 1.1, 1.6, v)), 0.8, 0.0, _beat(0.2))
+		tw.tween_callback(a.queue_free)
+		return
+	if a == foe and _foe_down:
+		return
+	if a.pose != "down":
+		a.set_pose("idle")
+	if a.lunge().length() > 4:
+		await a.travel(Vector2.ZERO, _beat(0.16), 24.0).finished
+	a.set_lunge(Vector2.ZERO)
+	a.z_index = 0
+
+
+func _win() -> void:
+	_foe_gone = true
+	_burst("impact_arcane", foe.body_center())
+	for i in 4:
+		_burst("buff" if i == 0 else "sparkle", foe.body_center() + Vector2(randf_range(-70, 70), randf_range(-60, 40)))
+	var tw := foe.fade_away(0.9)
+	for id in heroes:
+		var a: Actor = heroes[id]
+		if a.pose != "down":
+			a.set_pose("cast")
+			a.travel(Vector2.ZERO, randf_range(0.28, 0.42), 26.0)
+	await tw.finished
+
+
+## True if a `type` event comes up before anything not in `past`.
+func _next_is(type: String, past: Array) -> bool:
+	for e in _queue:
+		if e["type"] == type:
+			return true
+		if not e["type"] in past:
+			return false
+	return false
+
+
+# ------------------------------------------------------------------ effects
+
+func _strip(path: String) -> TextureRect:
+	var t := TextureRect.new()
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load("res://assets/fx/%s.png" % path)
+	atlas.region = Rect2(0, 0, 32, 32)
+	t.texture = atlas
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size = Vector2.ONE * 32 * FX_SCALE
+	t.pivot_offset = t.size / 2
+	add_child(t)
+	return t
+
+
+## Plays a strip once, centred on `at`.
+func _burst(path: String, at: Vector2, mirrored := false) -> void:
+	var t := _strip(path)
+	t.flip_h = mirrored
+	t.position = (at - t.size / 2).round()
+	var atlas: AtlasTexture = t.texture
+	var frames := int(atlas.atlas.get_width() / 32.0)
+	var tw := t.create_tween()
+	for i in frames:
+		tw.tween_callback(func(): atlas.region.position.x = i * 32)
+		tw.tween_interval(1.0 / FX_FPS)
+	tw.tween_callback(t.queue_free)
+
+
+func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
+	var t := _strip(path)
+	t.position = from - t.size / 2
+	t.rotation = (to - from).angle()
+	var atlas: AtlasTexture = t.texture
+	var frames := int(atlas.atlas.get_width() / 32.0)
+	var tw := t.create_tween()
+	tw.tween_property(t, "position", to - t.size / 2, _beat(time))
+	tw.parallel().tween_method(func(f: float): atlas.region.position.x = (int(f) % frames) * 32, 0.0, 8.0, _beat(time))
+	await tw.finished
+	t.queue_free()
+
+
+func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.7) -> void:
+	var l := Kit.label(text, font_size, color, true)
+	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
+	l.size = Vector2(300, 50)
+	l.z_index = 1 # over the bursts
+	l.position = over.body_center() + Vector2(-150 + randf_range(-14, 14), -over.size.y * (0.25 if over == foe else 0.6))
+	add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 34, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, time * 0.4).set_delay(time * 0.6)
+	tw.tween_callback(l.queue_free)
+
+
+func _shake(amount: float) -> void:
+	var at := Vector2(14, 14)
+	var tw := stage.create_tween()
+	tw.tween_method(func(t: float):
+		stage.position = at + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)).round(), 0.0, 1.0, 0.25)

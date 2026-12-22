@@ -34,13 +34,15 @@ func _initialize() -> void:
 	ui.combat.hand.append(CardLibrary.make("echo_bellringer", true))
 	ui.combat.energy = 9
 	ui.combat.play_card(5)
+	await create_timer(0.35).timeout
+	await shot("06_strike")
 	ui._on_card_picked(5)
 	await shot("06_choose_ally")
 	ui.combat.enemy.hp = 1
 	ui.combat.hand.append(CardLibrary.make("strike"))
 	ui.combat.energy = 3
 	ui.combat.play_card(ui.combat.hand.size() - 1)
-	await create_timer(1.3).timeout
+	await ui.finished
 	await shot("07_spirit")
 	main.chosen.emit("release")
 	await shot("08_card_reward")

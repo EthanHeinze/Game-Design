@@ -6,13 +6,18 @@ layout is our own. We don't copy or trace anything from any existing game.
 
 ## What's in this pass
 
-- **Party sprites (32x32):** Warden (helmed knight, kite shield), Striker (red-hooded dual-dagger
-  rogue), Mender (white-haired healer, crystal staff).
-- **Enemy (48x48):** Hollow Colossus, a cracked, moss-covered stone golem with an arcane core
-  glowing in its hollow chest.
-- **Recruits (32x32):** Hexer (violet hat, lit match, burned diary), Runesmith (goggles, rune hammer).
-- **Foes (48x48):** eleven more, in `tools/foes.py`. Every hollowed foe has the same violet glow
-  where a person used to be. Keep that for any new one.
+- **Party (32x32 box, facing right), in `tools/heroes.py`.** Personality comes from the story:
+  - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, broken plume, dented oak shield.
+  - *Kestrel, Striker:* crouched and smirking, hawk-beak hood, stolen feather, long scarf.
+  - *Odile, Mender:* bent and clever, round glasses, untidy bun with a pen in it, the notebook on her belt.
+  - *Vesper, Hexer:* scowl, smudged eyes, crooked hat, a diary that never quite stops burning.
+  - *Toma, Runesmith:* big, bald and kind, goggles up, a child's drawing in his apron pocket.
+- **Foes (48x48 box, facing left), in `tools/foes.py`.** Every hollowed foe has the same violet glow
+  where a person used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's
+  wagging tail, the bird nesting on the Colossus, the notches in the Executioner's axe. Keep both for any new one.
+- **Poses:** idle, breathe, blink, windup, strike, hurt, plus cast and down for the party. Weapons may
+  leave the box. `assets/sprites/poses/` has the strips; `assets/sprites/` has the idle portrait.
+- **Effects (32x32 strips), in `tools/fx.py`:** slashes, claws, fire, ink, shields, projectiles.
 - **Icons (12x12 plus outline):** card effects and map rooms.
 - **Cards (76x104, shown at 2x):** cream face, thick border in the owner's colour (one per member,
   teal for Echoes), rounded pixel corners, a dark art window, and a gold cost gem.
@@ -29,8 +34,15 @@ Outline `#1B1426`. Card cream `#F3E9D2`. Gold `#F6C452`. Arcane purple `#CC6EFF`
 Member colours: Warden blue `#3E70D6`, Striker red `#D64240`, Mender green `#4EBA6E`.
 The full palette is in `tools/gen_art.py`.
 
+## How attacks play
+
+`CombatState` resolves a card at once and reports each blow (`happened`). `BattleAnimator` queues those
+and acts them out; it never changes the rules. How each fighter attacks (dash, hop or cast, which
+effect, what flies off them) is in `HERO_STYLE` and `FOE_STYLE` at the top of
+`scripts/ui/battle_animator.gd`. Playing cards quickly speeds the animations up.
+
 ## Editing the art
 
-Sprites are text grids in `tools/gen_art.py`, one character per pixel. Outlines are added
-automatically. Edit a grid, run `python3 tools/gen_art.py`, and Godot reimports the PNGs. Once
-real hand-drawn art exists, replace the PNGs and retire the generator.
+Characters are drawn by one function each, called once per pose; cards and icons are text grids, one
+character per pixel. Outlines are added automatically. Edit, run `python3 tools/gen_art.py`, and Godot
+reimports the PNGs. Once real hand-drawn art exists, replace the PNGs and retire the generator.

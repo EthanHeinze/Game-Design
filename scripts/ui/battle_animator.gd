@@ -14,9 +14,9 @@ signal item_used(holder: String, item: String)
 signal synced(what: String)
 signal drained
 
-const FX_SIZE := 190.0
-const FX_FRAME := 160
-const FX_FPS := 24.0
+const FX_SIZE := 270.0
+const FX_FRAME := 240
+const FX_FPS := 36.0
 
 ## How each member attacks. "move" is dash, hop or cast (stays put and throws "bolt").
 const HERO_STYLE := {
@@ -327,6 +327,11 @@ func _on_intent(e: Dictionary) -> void:
 
 
 func _on_hit(e: Dictionary) -> void:
+	if _attacker != foe: # something of ours went off between two of its blows
+		await _send_home()
+		_attacker = foe
+		foe.z_index = 5
+	_style = FOE_STYLE[foe_id]
 	# A blow against the whole party lands on everyone at once.
 	var hits := [e]
 	var seen := [e["target"]]
@@ -477,7 +482,7 @@ func _next_is(type: String, past: Array) -> bool:
 func _strip(path: String) -> TextureRect:
 	var t := TextureRect.new()
 	var atlas := AtlasTexture.new()
-	atlas.atlas = load("res://assets/fx/%s.png" % path)
+	atlas.atlas = load("res://assets/fx/%s.webp" % path)
 	atlas.region = Rect2(0, 0, FX_FRAME, FX_FRAME)
 	t.texture = atlas
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -486,6 +491,16 @@ func _strip(path: String) -> TextureRect:
 	t.pivot_offset = t.size / 2
 	add_child(t)
 	return t
+
+
+## The pictures of a strip are in rows, read like a page.
+func _frames(atlas: AtlasTexture) -> int:
+	return int(atlas.atlas.get_size().x / FX_FRAME) * int(atlas.atlas.get_size().y / FX_FRAME)
+
+
+func _show_frame(atlas: AtlasTexture, i: int) -> void:
+	var across := int(atlas.atlas.get_size().x / FX_FRAME)
+	atlas.region.position = Vector2(i % across, floori(i / float(across))) * FX_FRAME
 
 
 ## Plays a strip once, centred on `at`, with its sound.
@@ -498,17 +513,17 @@ func _burst(path: String, at: Vector2, mirrored := false, heard := true) -> void
 	t.flip_h = mirrored
 	t.position = at - t.size / 2
 	var atlas: AtlasTexture = t.texture
-	var frames := int(atlas.atlas.get_width() / float(FX_FRAME))
+	var frames := _frames(atlas)
 	var tw := t.create_tween()
 	for i in frames:
-		tw.tween_callback(func(): atlas.region.position.x = i * FX_FRAME)
+		tw.tween_callback(_show_frame.bind(atlas, i))
 		tw.tween_interval(1.0 / FX_FPS)
 	tw.tween_callback(t.queue_free)
-	# Swell and fade across the strip, which hides the steps between its frames.
+	# The painted frames grow and fade by themselves; this only adds a little follow-through.
 	var time := frames / FX_FPS
-	t.scale = Vector2.ONE * 0.75
+	t.scale = Vector2.ONE * 0.9
 	var soft := t.create_tween()
-	soft.tween_property(t, "scale", Vector2.ONE * 1.08, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	soft.tween_property(t, "scale", Vector2.ONE * 1.06, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	soft.parallel().tween_property(t, "modulate:a", 0.0, time * 0.35).set_delay(time * 0.65)
 
 
@@ -539,11 +554,12 @@ func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
 	Sfx.play_varied("throw")
 	t.position = from - t.size / 2
 	t.rotation = (to - from).angle()
+	t.flip_v = to.x < from.x # keeps its lit side up
 	var atlas: AtlasTexture = t.texture
-	var frames := int(atlas.atlas.get_width() / float(FX_FRAME))
+	var frames := _frames(atlas)
 	var tw := t.create_tween()
 	tw.tween_property(t, "position", to - t.size / 2, _beat(time))
-	tw.parallel().tween_method(func(f: float): atlas.region.position.x = (int(f) % frames) * FX_FRAME, 0.0, float(frames), _beat(time))
+	tw.parallel().tween_method(func(f: float): _show_frame(atlas, int(f) % frames), 0.0, float(frames), _beat(time))
 	await tw.finished
 	t.queue_free()
 

@@ -427,7 +427,7 @@ func test_art() -> void:
 		for key in ["fx", "bolt", "debris"]:
 			if style.has(key):
 				fx.append(style[key])
-	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.png" % f)), "every effect has a picture")
+	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.webp" % f)), "every effect has a picture")
 
 
 func test_content() -> void:

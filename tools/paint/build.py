@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paints everything in assets/ except the sounds and fonts.
 
-    python3 tools/paint/build.py              all of it (about two minutes)
+    python3 tools/paint/build.py              all of it (a few minutes)
     python3 tools/paint/build.py rigs scenes  only those sets
     python3 tools/paint/build.py warden queen only those characters
 
@@ -18,10 +18,11 @@ from rig import ROOT
 
 
 def character(name):
-    import foes
-    import heroes
+    import pictures
     import ui
-    fig = getattr(heroes if hasattr(heroes, name) and name != "odile" else foes, name)()
+    fig = getattr(pictures, name)()
+    if fig.plan:
+        fig.finish()
     is_foe = fig.half > 200
     size = fig.save()
     im = fig.picture()
@@ -30,14 +31,13 @@ def character(name):
 
 
 def jobs():
-    import foes
-    import heroes
     import fx
+    import pictures
     import scenes
     import things
     import ui
     sets = {
-        "rigs": [(character, f.__name__) for f in heroes.HEROES + foes.FOES],
+        "rigs": [(character, f.__name__) for f in pictures.HEROES + pictures.FOES],
         "scenes": [(scenes.build, n) for n in scenes.SCENES],
         "fx": [(fx.build, n) for n in fx.EFFECTS],
         "things": [(things.build, "")],

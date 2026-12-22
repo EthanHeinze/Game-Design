@@ -106,34 +106,28 @@ def card(member):
 
 
 def backing(member, w=512, h=296):
-    """The little painted sky behind a portrait."""
-    main = MEMBERS[member]
-    s = surface(w, h); c = s.getCanvas(); p = Pen(c, 1)
-    top, low = mix(main, (92, 128, 170), 0.35), mix(main, (255, 242, 204), 0.68)
-    c.drawPaint(skia.Paint(Shader=linear((0, 0), (0, h), [mix(top, (255, 255, 255), 0.1), low])))
-    r = np.random.default_rng(sum(map(ord, member)))
-    for _ in range(5):
-        cx, cy, k = r.uniform(0, w), r.uniform(h * 0.3, h * 0.72), r.uniform(26, 54)
-        for _ in range(16):
-            p.flat(oval(cx + r.normal(0, k), cy + abs(r.normal(0, k * 0.2)) - r.uniform(0, k * 0.5), k * r.uniform(0.3, 0.6)), mix((255, 252, 238), low, r.uniform(0, 0.5)), 120, blur=2)
-    p.flat(curve([(-20, h * 0.84), (w * 0.3, h * 0.74), (w * 0.7, h * 0.83), (w + 20, h * 0.72), (w + 20, h + 20, 0), (-20, h + 20, 0)]), mix(main, (108, 136, 88), 0.5))
+    """The painted sky behind a portrait, in the owner's colour."""
     import scenes
-    return scenes.gouache(pixels(s), 5, (22, 10), 0.9, 6, 0.6)
+    main = np.array(MEMBERS[member], np.float32)
+    wide = 1500
+    sky = scenes.picture("valley", (wide, wide * 9 // 16)).crop((760, 40, 760 + w, 40 + h)).filter(ImageFilter.GaussianBlur(2.2))
+    a = np.asarray(sky).astype(np.float32)
+    light = (a @ np.array([0.3, 0.59, 0.11]))[..., None] / 255
+    tint = np.where(light < 0.6, main * (light / 0.6), main + (np.array([255, 250, 236]) - main) * ((light - 0.6) / 0.4))
+    a = a * 0.25 + tint * 0.75
+    return np.dstack([a, np.full((h, w), 255)]).clip(0, 255).astype(np.uint8)
 
 
-# Where each face is, as (x, y, half width) in the figure's own units.
-FACES = {
-    "warden": (6, -114, 50), "striker": (3, -140, 34), "mender": (8, -106, 52), "hexer": (2, -120, 56), "runesmith": (6, -112, 54),
-    "bard": (4, -118, 54), "duelist": (6, -112, 50), "keeper": (4, -104, 54), "sexton": (4, -128, 52),
-    "scarecrow": (0, -204, 86), "hound": (-78, -146, 76), "bellringer": (0, -188, 88), "colossus": (-8, -216, 96), "ink_wraith": (-6, -202, 86),
-    "paper_moth": (0, -186, 110), "chained_tome": (0, -150, 124), "archivist": (-4, -210, 84), "court_knight": (4, -212, 86),
-    "mirror_jester": (-2, -204, 92), "executioner": (-4, -200, 90), "queen": (0, -216, 82), "odile": (-2, -186, 92),
-}
+# How much of someone a card shows: half the width, in the figure's own units, and how far below the eyes
+# the middle is.
+ROOM = {"hound": (62, 6), "colossus": (62, 6), "paper_moth": (92, 8), "chained_tome": (92, 14), "keeper": (40, 6), "mirror_jester": (62, -6), "bellringer": (66, -10)}
 
 
 def portraits(name, im, fig, is_foe):
     """portraits/<name>.png: the face, painted in, for cards."""
-    x, y, half = FACES[name]
+    half, lower = ROOM.get(name, (56, 6) if is_foe else (36, 4))
+    x, y = fig.portrait
+    y += lower
     sx, sy, mx, my = fig._shape("head", None)
     x, y, half = x * sx + mx, y * sy + my, half * sx
     s = fig.scale

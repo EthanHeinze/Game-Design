@@ -1,6 +1,9 @@
-"""Icons and passive items: 96 px paintings with the same ink and light as the figures."""
+"""Icons, drawn here with the same ink and light as the figures, and passive items, cut from painted sheets."""
 import math
 
+from PIL import Image
+
+import sheets
 from ink import INK, Pen, both, curve, light_of, limb, line_of, minus, mix, moved, oval, paint, pixels, poly, rrect, shadow_of, surface, union
 from ui import save
 
@@ -90,65 +93,30 @@ ICONS = {"bolt": bolt, "cards": cards, "coins": coins, "crown": crown, "down": d
 
 # ------------------------------------------------------------------ items
 
-def bandages(p): p.fill(curve([(58, 56), (84, 70), (90, 84, 0), (72, 82), (50, 74)]), PAPER, 0.12); p.fill(oval(42, 48, 31, 29), PAPER, 0.12); p.c.drawPath(oval(42, 48, 20, 18), paint(shadow_of(PAPER), 255, 2)); p.c.drawPath(oval(42, 48, 9, 8), paint(shadow_of(PAPER), 255, 2)); p.fill(rrect(35, 27, 7, 21, 2), RED, 0, w=1.2); p.fill(rrect(28, 34, 21, 7, 2), RED, 0, w=1.2); p.fill(rrect(35.4, 33, 6, 9, 1), RED, 0, line=False)
-def black_candle(p): p.halo(48, 20, 26, (206, 142, 240), 210); p.fill(curve([(48, 6, 0), (55, 20), (48, 30), (41, 20)]), (206, 142, 240), 0, w=1.8); p.dot(48, 23, 3.4, (252, 236, 255)); p.line([(48, 28), (48, 36)], INK, 2.4); p.fill(curve([(33, 38), (48, 34), (63, 38), (62, 78, 0), (34, 78, 0)], tension=0.3), (86, 74, 98), 0.18); p.fill(curve([(33, 40), (40, 38), (41, 56), (36, 60), (32, 50)]), (112, 98, 126), 0.1, w=1.6); p.fill(curve([(20, 78), (76, 78), (68, 88), (28, 88)]), GOLD, 0.2)
-def blanket(p):
-    b = curve([(14, 34), (46, 24), (82, 30), (86, 52), (82, 74), (48, 80), (14, 74), (10, 54)]); p.fill(b, BLUE, 0.1); p.c.save(); p.c.clipPath(b)
-    for x in (28, 50, 70): p.line([(x, 20), (x + 3, 84)], light_of(BLUE, 1.4), 5, 170)
-    p.lines([[(8, 48), (48, 42), (90, 46)], [(8, 64), (48, 60), (90, 62)]], light_of(BLUE, 1.4), 5, 130); p.c.restore(); p.outline(b, line_of(BLUE)); p.lines([[(12, 56), (48, 52), (85, 54)]], line_of(BLUE), 2)
-def cats_tooth(p): p.line([(12, 12), (32, 28), (48, 32), (64, 28), (84, 12)], WOOD, 4); p.fill(curve([(34, 36, 0), (48, 32), (62, 36, 0), (60, 62), (44, 86, 0), (38, 60)]), (248, 240, 220), 0.2); p.fill(rrect(32, 28, 32, 12, 5), GOLD, 0.2)
-def chalk(p): p.lines([[(12, 82), (40, 78), (60, 82), (84, 76)]], (140, 190, 214), 6, 200); q = moved(rrect(16, 36, 62, 22, 8), 0, 0, 1, -34, (48, 48)); p.fill(q, (132, 192, 220), 0.18, lit=0.08); p.fill(oval(73, 30, 8, 11, -34), light_of((132, 192, 220)), 0.1, w=2)
-def coffin_nail(p): p.fill(curve([(26, 18, 0), (40, 10, 0), (82, 84, 0), (72, 78)], tension=0.1), STEEL, 0.25); p.fill(moved(rrect(12, 10, 36, 11, 4), 0, 0, 1, -30, (30, 15)), shadow_of(STEEL, 0.5), 0.2); p.dot(52, 50, 3, (176, 112, 84), 180); p.dot(61, 66, 2.4, (176, 112, 84), 180)
-def collar(p): p.c.drawPath(oval(48, 38, 30, 24), paint(line_of(RED), 255, 14)); p.c.drawPath(oval(48, 38, 30, 24), paint(RED, 255, 10)); p.c.drawPath(oval(47, 37, 30, 24), paint(light_of(RED), 180, 2)); p.fill(oval(48, 74, 13), GOLD, 0.2, lit=0.1); p.lines([[(43, 71), (53, 71)], [(44, 76), (52, 76)]], line_of(GOLD), 2)
-def dancing_shoes(p):
-    for dx, dy, c in ((16, -20, shadow_of(RED, 0.4)), (-2, 6, RED)): p.fill(curve([(14 + dx, 44 + dy, 0), (24 + dx, 52 + dy), (40 + dx, 50 + dy), (60 + dx, 62 + dy), (76 + dx, 70 + dy), (72 + dx, 78 + dy, 0), (34 + dx, 76 + dy), (14 + dx, 78 + dy, 0), (18 + dx, 62 + dy)]), c, 0.16); p.fill(oval(38 + dx, 52 + dy, 7, 5), GOLD, 0.2, w=1.8)
-def diary(p): p.fill(moved(rrect(20, 18, 54, 66, 5), 0, 0, 1, -7, (48, 50)), (146, 66, 66), 0.1); q = moved(rrect(29, 28, 38, 46, 3), 0, 0, 1, -7, (48, 50)); p.fill(q, PAPER, 0.1, w=2); p.lines([[(35, 42), (59, 39)], [(36, 51), (58, 49)], [(37, 60), (52, 58)]], (150, 116, 104), 2.6); flame(p, 74, 32, 0.46)
-def drawing(p):
-    p.fill(moved(rrect(16, 12, 62, 74, 3), 0, 0, 1, 5, (48, 48)), (252, 246, 228), 0.08); R, B = (214, 92, 80), (86, 136, 184)
-    p.lines([[(48, 40), (47, 62)], [(47, 62), (39, 76)], [(47, 62), (56, 76)], [(30, 50), (48, 47), (66, 48)]], R, 4); p.dot(49, 30, 9, (240, 190, 140)); p.lines([[(28, 56), (27, 68)], [(68, 54), (68, 68)]], B, 4); p.dot(28, 51, 5, (240, 190, 140)); p.dot(68, 49, 5, (240, 190, 140)); p.dot(24, 24, 6, (246, 206, 100))
-def feather(p): q = curve([(16, 84, 0), (24, 56), (46, 28), (84, 10, 0), (80, 38), (58, 62), (32, 76)]); p.fill(q, (122, 162, 176), 0.18); p.line([(14, 88), (44, 50), (80, 15)], (248, 244, 226), 3); p.lines([[(52, 60), (46, 52)], [(66, 46), (58, 38)], [(36, 46), (40, 54)]], shadow_of((122, 162, 176)), 2)
-def gate_key(p): p.c.drawPath(oval(28, 28, 14), paint(line_of(GOLD), 255, 13)); p.c.drawPath(oval(28, 28, 14), paint(GOLD, 255, 8)); k = union(limb([(38, 38, 9), (80, 80, 9)]), moved(rrect(62, 74, 9, 15, 1), 0, 0, 1, -45, (66, 72)), moved(rrect(74, 84, 9, 13, 1), -2, -4, 1, -45, (76, 82))); p.fill(k, GOLD, 0.12)
-def glove(p): p.fill(curve([(28, 78, 0), (26, 50), (16, 36), (22, 30), (32, 40), (32, 18), (40, 16), (43, 34), (46, 12), (54, 12), (55, 34), (60, 16), (67, 18), (66, 38), (74, 28), (79, 33), (70, 56), (66, 78, 0)]), (240, 232, 214), 0.12); p.fill(rrect(24, 72, 46, 14, 4), GOLD, 0.2); p.lines([[(42, 46), (43, 58)], [(51, 45), (51, 58)], [(60, 47), (59, 58)]], (182, 160, 146), 2)
-def grave_lantern(p): p.halo(48, 52, 44, (255, 208, 120), 170); p.c.drawPath(curve([(32, 24), (48, 6), (64, 24)], False), paint(INK, 255, 3.4)); p.fill(rrect(28, 28, 40, 48, 7), (255, 226, 146), 0, w=3); flame(p, 48, 70, 0.55); p.fill(rrect(22, 20, 52, 12, 4), (96, 84, 92), 0.2); p.fill(rrect(22, 74, 52, 12, 4), (96, 84, 92), 0.2); p.lines([[(28, 32), (28, 74)], [(68, 32), (68, 74)]], (96, 84, 92), 3.6)
-def loaded_dice(p):
-    p.fill(moved(rrect(44, 14, 36, 36, 7), 0, 0, 1, 16, (62, 32)), RED, 0.15)
-    for x, y in ((56, 24), (68, 40)): p.dot(x, y, 3.6, (255, 248, 230))
-    p.fill(moved(rrect(12, 38, 42, 42, 8), 0, 0, 1, -8, (33, 59)), (252, 246, 230), 0.14)
-    for x, y in ((23, 51), (43, 49), (33, 59), (24, 70), (45, 68)): p.dot(x, y, 4, (90, 66, 64))
-def love_letter(p): p.fill(rrect(10, 24, 76, 52, 5), PAPER, 0.08); p.lines([[(11, 74), (38, 50)], [(85, 74), (58, 50)]], shadow_of(PAPER), 2.4); p.fill(curve([(11, 26, 0), (48, 54, 0), (85, 26, 0)], tension=0.2), light_of(PAPER), 0, w=2.4); p.fill(curve([(48, 68, 0), (37, 55), (41, 47), (48, 52, 0), (55, 47), (59, 55)]), RED, 0.15, w=2)
-def lute(p): p.fill(limb([(48, 48, 8), (78, 16, 8)]), shadow_of(WOOD, 0.6)); p.fill(limb([(72, 8, 9), (86, 20, 9)]), shadow_of(WOOD, 0.6)); p.fill(curve([(54, 34), (64, 48), (54, 72), (32, 84), (14, 72), (14, 50), (32, 36)]), (212, 152, 88), 0.14, lit=0.05); p.dot(42, 54, 8, (96, 58, 48)); p.lines([[(24, 70), (76, 15)], [(28, 73), (79, 19)]], PAPER, 1.5); p.line([(17, 60), (24, 63), (22, 70), (30, 74)], INK, 2)
-def old_horn(p): p.fill(curve([(82, 18, 0), (90, 52), (70, 78), (40, 78), (16, 58), (10, 38), (16, 34), (30, 50), (46, 56), (54, 48), (56, 26, 0)]), (224, 190, 136), 0.16); p.fill(oval(69, 21, 14, 7, -14), shadow_of((224, 190, 136), 1.3), 0, w=2.4); p.fill(moved(rrect(46, 52, 9, 30, 3), 0, 0, 1, -24, (50, 66)), GOLD, 0.2, w=2); p.fill(oval(13, 35, 5.4), GOLD, 0.2, w=2)
-def pocket_anvil(p): p.fill(curve([(6, 28, 0), (32, 24, 0), (86, 24, 0), (84, 40, 0), (60, 48), (58, 62), (70, 78, 0), (26, 78, 0), (38, 62), (36, 48), (22, 42)], tension=0.35), STEEL, 0.13, lit=0.05); p.line([(34, 31), (80, 31)], (240, 246, 248), 2.4, 180)
-def pressed_flower(p):
-    p.line([(48, 48), (50, 70), (44, 90)], (110, 146, 88), 4); p.fill(oval(61, 74, 11, 5, -34), (134, 170, 100), 0.2, w=2)
-    for i in range(9): a = i / 9 * 360; r = math.radians(a); p.fill(oval(48 + math.sin(r) * 20, 36 - math.cos(r) * 20, 7, 12, a), (232, 142, 162), 0.18, w=1.9)
-    p.fill(oval(48, 36, 9), GOLD, 0.2, w=2)
-def silver_buttons(p):
-    for x, y in ((32, 32), (66, 44), (38, 70)):
-        p.fill(oval(x, y, 18, 17), STEEL, 0.15, lit=0.1); p.c.drawPath(oval(x, y, 12, 11), paint(shadow_of(STEEL, 0.8), 255, 2))
-        for dx, dy in ((-3.4, -3.4), (3.4, -3.4), (-3.4, 3.4), (3.4, 3.4)): p.dot(x + dx, y + dy, 1.8, (84, 88, 110))
-def spade(p): p.fill(limb([(78, 14, 8), (44, 50, 8)]), WOOD); p.fill(limb([(68, 8, 7), (86, 24, 7)]), WOOD); p.fill(curve([(36, 40, 0), (56, 58, 0), (44, 76), (14, 86, 0), (20, 54)]), STEEL, 0.16, lit=0.08); p.dot(24, 74, 6, (134, 96, 72), 190)
-def spectacles(p):
-    p.line([(8, 40), (18, 46)], GOLD, 5); p.line([(88, 40), (78, 46)], GOLD, 5); p.line([(42, 46), (48, 42), (54, 46)], line_of(GOLD), 6); p.line([(42, 46), (48, 42), (54, 46)], GOLD, 3.4)
-    for x in (30, 66): p.dot(x, 52, 15, (206, 236, 234), 210); p.c.drawPath(oval(x, 52, 15), paint(line_of(GOLD), 255, 7)); p.c.drawPath(oval(x, 52, 15), paint(GOLD, 255, 4)); p.line([(x - 7, 50), (x, 43)], (255, 255, 255), 3)
-def treats(p):
-    for x, d in ((34, -1), (50, 1), (60, 1)): p.c.drawPath(curve([(x, 34), (x + d * 5, 24), (x, 16), (x + d * 6, 8)], False), paint(line_of((226, 132, 130)), 255, 8)); p.c.drawPath(curve([(x, 34), (x + d * 5, 24), (x, 16), (x + d * 6, 8)], False), paint((226, 132, 130), 255, 5))
-    p.fill(curve([(28, 30, 0), (68, 30, 0), (64, 42), (82, 62), (76, 86), (48, 89), (20, 86), (14, 62), (32, 42)]), (178, 132, 92), 0.14); p.fill(rrect(28, 38, 40, 8, 4), RED, 0.2, w=2)
-def tuning_fork(p):
-    for w, c in ((14, line_of(STEEL)), (9, STEEL)): p.c.drawPath(curve([(28, 10), (28, 40), (48, 56), (68, 40), (68, 10)], False), paint(c, 255, w)); p.c.drawPath(curve([(48, 56), (48, 86)], False), paint(c, 255, w))
-    p.line([(26, 14), (26, 38)], (244, 250, 250), 2.4); p.lines([[(14, 14), (11, 24), (14, 34)], [(82, 14), (85, 24), (82, 34)]], GOLD, 3)
-def whetstone(p): p.fill(curve([(10, 62, 0), (58, 34, 0), (86, 46, 0), (84, 58, 0), (38, 86, 0), (12, 74, 0)], tension=0.15), (142, 140, 156), 0.1); p.fill(curve([(10, 62, 0), (58, 34, 0), (86, 46, 0), (38, 74, 0)], tension=0.1), (182, 180, 190), 0, w=2); spark(p, 72, 20, 13, GOLD); spark(p, 48, 16, 7, GOLD); p.lines([[(34, 60), (56, 47)], [(44, 63), (62, 52)]], (142, 140, 156), 2)
-def whistle(p): p.line([(26, 36), (14, 20), (30, 8), (50, 12)], RED, 4); p.fill(curve([(40, 34, 0), (88, 30, 0), (88, 48, 0), (62, 50), (56, 70), (38, 80), (20, 70), (16, 52), (26, 38)], tension=0.4), STEEL, 0.14, lit=0.06); p.dot(37, 58, 8.5, (84, 88, 110)); p.dot(39, 60, 4, (214, 160, 100)); p.fill(rrect(54, 30, 12, 8, 1), (84, 88, 110), 0, line=False)
+# Cut from the three painted sheets, in the order they are on them.
+ITEMS = {
+    "items_a": ["blanket", "gate_key", "whistle", "feather", "loaded_dice", "whetstone", "spectacles", "bandages", "pressed_flower"],
+    "items_b": ["diary", "cats_tooth", "black_candle", "drawing", "pocket_anvil", "chalk", "lute", "tuning_fork", "dancing_shoes"],
+    "items_c": ["glove", "love_letter", "silver_buttons", "collar", "treats", "old_horn", "spade", "coffin_nail", "grave_lantern"],
+}
+HOLLOW = ["cats_tooth", "collar", "gate_key", "grave_lantern", "old_horn", "whistle"]  # seen through
+ITEM_SIZE = 256
 
 
-ITEMS = [bandages, black_candle, blanket, cats_tooth, chalk, coffin_nail, collar, dancing_shoes, diary, drawing, feather, gate_key, glove, grave_lantern, loaded_dice, love_letter, lute,
-         old_horn, pocket_anvil, pressed_flower, silver_buttons, spade, spectacles, treats, tuning_fork, whetstone, whistle]
+def item(sheet, i):
+    hollow = 120 if ITEMS[sheet][i] in HOLLOW else 0
+    cut = sheets.trimmed(sheets.off_paper(sheets.cell(sheets.rgb(sheet), i % 3, i // 3), hollow=hollow))
+    side = max(cut.shape[:2])
+    im = Image.new("RGBa", (side, side))
+    im.paste(Image.fromarray(cut).convert("RGBa"), ((side - cut.shape[1]) // 2, (side - cut.shape[0]) // 2))
+    return im.resize((ITEM_SIZE, ITEM_SIZE), Image.LANCZOS).convert("RGBA")
 
 
 def build(_):
-    for folder, items in (("icons", ICONS.items()), ("items", [(f.__name__, f) for f in ITEMS])):
-        for name, draw in items:
-            s = surface(192, 192); s.getCanvas().scale(2, 2); draw(Pen(s.getCanvas(), 2.6))
-            from PIL import Image
-            save(Image.fromarray(pixels(s)).resize((128, 128), Image.LANCZOS), folder, f"{name}.png")
-    return f"things: {len(ICONS)} icons, {len(ITEMS)} items"
+    for name, draw in ICONS.items():
+        s = surface(192, 192); s.getCanvas().scale(2, 2); draw(Pen(s.getCanvas(), 2.6))
+        save(Image.fromarray(pixels(s)).resize((128, 128), Image.LANCZOS), "icons", f"{name}.png")
+    for sheet, names in ITEMS.items():
+        for i, name in enumerate(names):
+            save(item(sheet, i), "items", f"{name}.png")
+    return f"things: {len(ICONS)} icons, {sum(map(len, ITEMS.values()))} items"

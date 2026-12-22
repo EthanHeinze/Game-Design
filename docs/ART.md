@@ -26,7 +26,8 @@ anything from any film or game.
 
 ## Characters
 
-All in `tools/paint/`: party in `heroes.py`, foes in `foes.py`, faces in `heads.py`.
+Each one is a full painting that Ethan made in Gemini (`tools/paint/pictures/<id>.webp`), cut into joints by
+`pictures.py`. Portraits on the cards are cropped from the same paintings.
 
 - **Party (facing right, about 150 units tall).** Personality comes from the story:
   - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, dented oak shield.
@@ -43,21 +44,16 @@ All in `tools/paint/`: party in `heroes.py`, foes in `foes.py`, faces in `heads.
   the bird nesting on the Colossus. Keep both for any new one. *Odile* as the last boss is the exception:
   she isn't hollowed. She keeps her bun, pen and kind smile, but she floats, and her notebook has come apart.
 
-How they're drawn:
+How a painting becomes a figure (`cutout.py` does the cutting):
 
-- Shading is two flat tones with a crisp edge, like painted film cels, and lines are thin (`ink.py`).
-  Keep soft gradients for things that glow.
-- `Figure(id, build=(height, head, neck))` sets a hero's proportions: how far to stretch the body, how much
-  to shrink the head, and the point the head shrinks towards. Portraits follow it.
-- Tree leaves are separate shapes in four greens (`tree()` in `scenes.py`), and the brush pass skips them.
-
-**Characters cut from a painted picture.** Kestrel is one full painting (`tools/paint/pictures/striker.webp`,
-made by Ethan in Gemini) cut into the same joints as everyone else. `cutout.py` does the cutting, and
-`pictures_striker.py` is the pattern to copy for the next one:
-
-1. Scribble on each part (`SEEDS`). The cut finds the ink lines between the scribbles by itself.
-2. Say where each joint is, and outline what each part hides (`under`), so it can be filled in.
+1. Scribble on each part. The cut finds the ink lines between the scribbles by itself.
+2. Say where each joint is, and outline what each part hides, so it can be filled in.
 3. Outline the eyes and mouth. They are lifted off so the face can blink, shout and wince.
+4. Name the `holes`, where paper shows between an arm and the body, and the `soft` shapes, which glow.
+
+To add a character: paint them whole, in a plain standing pose on light grey, arms and weapon clear of the
+body and every line closed. Then add them to `pictures.py`, a line to `MANNER` and any special poses in
+`poses.gd`, and a style in `battle_animator.gd`. The tests say what is missing.
 
 ## How they move
 
@@ -77,10 +73,21 @@ and acts them out; it never changes the rules. How each fighter attacks is in `H
 
 ## Places
 
-`Place` stacks five painted layers (sky, clouds, far, near, front) that slide past each other. Clouds
-drift, their shadows cross the ground, water ripples, grass bends, and something is always in the air:
-petals, chaff, dust or fireflies. `shaders/finish.gdshader` is the last pass: a soft bloom, slightly darker
-corners and a trace of paper. Keep it subtle so text stays crisp.
+Each place is one painting (`tools/paint/pictures/places/`), moved by `shaders/picture.gdshader`. `scenes.py`
+makes a small map beside it that says how near each spot is, what bends in the wind, and what is sky or water.
+From that the shader slides near things past far ones, drifts the clouds, rocks the leaves and ripples the
+water. The picture is taller than the screen: in a fight the view tips down so there is ground to stand on.
+Something is always in the air: petals, chaff, dust or fireflies. `shaders/finish.gdshader` is the last pass:
+a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so text stays crisp.
+
+## Effects and items
+
+- Effects (`fx.py`) come from sheets of nine painted frames in `pictures/sheets/`. A blend goes between each two,
+  and `BattleAnimator` plays them at 36 a second. Light painted on black becomes see-through light.
+- Some are made from others: the slash is flipped and dyed for foes, and the debuff is the dark burst closing in.
+- Toma's mark is our own spiral. The painted sheet and hammer had a real rune on them, so it is painted over.
+  Don't bring real runes back.
+- The 27 passive items are cut from three sheets in `things.py`.
 
 ## Paper and text
 
@@ -92,9 +99,6 @@ corners and a trace of paper. Keep it subtle so text stays crisp.
 
 ## Repainting
 
-`python3 tools/paint/build.py` repaints everything in about half a minute. Add names to do less:
+`python3 tools/paint/build.py` rebuilds everything from the paintings in a few minutes. Add names to do less:
 `build.py mender`, `build.py fields`, `build.py fx`, `build.py ui`, `build.py things` (icons and items). It needs
-`skia-python`, `numpy`, `scipy` and `Pillow`. Godot reimports the results.
-
-To add a character: draw them in `heroes.py` or `foes.py`, add a face crop to `FACES` in `ui.py`, a line to
-`MANNER` and any special poses in `poses.gd`, and a style in `battle_animator.gd`. The tests say what is missing.
+`skia-python`, `numpy`, `scipy`, `scikit-image` and `Pillow`. Godot reimports the results.

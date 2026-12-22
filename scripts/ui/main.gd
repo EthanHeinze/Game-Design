@@ -149,7 +149,7 @@ func _play_run() -> void:
 
 
 func _fight(room: Dictionary) -> bool:
-	_place.go("rite" if room["id"] == "odile" else ACT_PLACES[run.act])
+	_place.go("rite" if room["id"] == "odile" else ACT_PLACES[run.act], true)
 	var ui := CombatUI.new()
 	_new_screen()
 	_host.add_child(ui)

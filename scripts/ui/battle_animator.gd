@@ -14,22 +14,23 @@ signal item_used(holder: String, item: String)
 signal synced(what: String)
 signal drained
 
-const FX_SCALE := 5
-const FX_FPS := 18.0
+const FX_SIZE := 190.0
+const FX_FRAME := 160
+const FX_FPS := 24.0
 
 ## How each member attacks. "move" is dash, hop or cast (stays put and throws "bolt").
 const HERO_STYLE := {
-	"warden": {"move": "dash", "fx": ["impact"], "time": 0.17},
-	"striker": {"move": "dash", "fx": ["slash", "slash_up"], "time": 0.11, "trail": true},
-	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.24},
+	"warden": {"move": "dash", "fx": ["impact"], "time": 0.27},
+	"striker": {"move": "dash", "fx": ["slash", "slash_up"], "time": 0.21, "trail": true},
+	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.36},
 	"hexer": {"move": "cast", "fx": ["fire"], "bolt": "bolt_fire"},
-	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.26, "heavy": true},
+	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.38, "heavy": true},
 	"bard": {"move": "cast", "fx": ["sparkle", "impact_arcane"], "bolt": "bolt_light"},
-	"duelist": {"move": "dash", "fx": ["slash_up", "slash"], "time": 0.10, "trail": true},
+	"duelist": {"move": "dash", "fx": ["slash_up", "slash"], "time": 0.19, "trail": true},
 	"keeper": {"move": "cast", "fx": ["claw"]},
-	"sexton": {"move": "dash", "fx": ["impact"], "time": 0.20, "heavy": true},
+	"sexton": {"move": "dash", "fx": ["impact"], "time": 0.30, "heavy": true},
 	"echo": {"move": "echo", "fx": ["impact_arcane"]},
-	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.24}, # done by whoever is standing
+	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.36}, # done by whoever is standing
 }
 ## Same for foes. "debris" is what flies off them when they're hit.
 const FOE_STYLE := {
@@ -59,6 +60,18 @@ const FX_SOUNDS := {
 	"impact": "fx_impact", "impact_rune": "fx_rune", "impact_arcane": "fx_arcane", "fire": "fx_fire",
 	"ink": "fx_ink", "paper": "fx_paper", "shield": "fx_shield", "heal": "fx_heal", "buff": "fx_buff",
 	"debuff": "fx_debuff", "sparkle": "fx_sparkle",
+}
+
+## The light each effect throws on whoever it lands on.
+const FX_LIGHT := {
+	"fire": Color(1.0, 0.55, 0.20), "impact_rune": Color(0.35, 0.95, 0.90), "impact_arcane": Color(0.80, 0.45, 1.0),
+	"heal": Color(0.60, 1.0, 0.50), "buff": Color(1.0, 0.80, 0.35), "debuff": Color(0.60, 0.35, 0.85),
+	"sparkle": Color(1.0, 0.95, 0.65), "shield": Color(0.55, 0.85, 1.0), "ink": Color(0.25, 0.30, 0.70),
+}
+## The light a caster stands in while a spell gathers.
+const CAST_LIGHT := {
+	"mender": Color(0.45, 1.0, 0.80), "hexer": Color(1.0, 0.55, 0.20), "runesmith": Color(0.35, 0.95, 0.90), "bard": Color(1.0, 0.90, 0.55),
+	"queen": Color(0.75, 0.45, 1.0), "odile": Color(0.75, 0.45, 1.0), "ink_wraith": Color(0.40, 0.45, 0.95),
 }
 
 var heroes := {}
@@ -172,6 +185,8 @@ func _on_card(e: Dictionary) -> void:
 		await _wait(0.2)
 		return
 	_attacker.set_pose("windup")
+	if CAST_LIGHT.has(card.owner_id):
+		_attacker.lit_by(CAST_LIGHT[card.owner_id], 0.7, 0.6)
 	Sfx.play_varied("cast" if _style["move"] == "cast" else "windup")
 	# Lean away first, so the lunge has something to spring from.
 	var ready_time := 0.2 if _style.get("heavy", false) else 0.13
@@ -181,7 +196,7 @@ func _on_card(e: Dictionary) -> void:
 		return
 	Sfx.play_varied("hop" if _style["move"] == "hop" else "dash")
 	var time: float = _beat(_style["time"])
-	var tw := _attacker.travel(_spot_by_foe(_attacker), time, 60.0 if _style["move"] == "hop" else 0.0)
+	var tw := _attacker.travel(_spot_by_foe(_attacker), time, 90.0 if _style["move"] == "hop" else 0.0)
 	if _style.get("trail", false):
 		for i in 3:
 			_attacker.afterimage(self)
@@ -231,13 +246,13 @@ func _foe_takes(lost: int, blocked: int) -> void:
 	var big: bool = lost >= 12 or _style.get("heavy", false)
 	if lost == 0:
 		_burst("shield", foe.body_center())
-		_number("Blocked" if blocked > 0 else "0", foe, Kit.BLUE, 28)
+		_number("Blocked" if blocked > 0 else "0", foe, Kit.SKY, 28)
 	else:
 		foe.set_pose("hurt")
 		foe.recoil(26.0 if big else 12.0)
 		if big:
 			Sfx.play_varied("fx_heavy")
-		_number("-%d" % lost, foe, Kit.GOLD, 62 if big else 50)
+		_number("-%d" % lost, foe, Kit.SUNNY, 62 if big else 50)
 		if FOE_STYLE[foe_id].has("debris"):
 			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10), false, false)
 	if big:
@@ -258,7 +273,7 @@ func _on_burned(e: Dictionary) -> void:
 
 func _on_thorns(e: Dictionary) -> void:
 	_burst("impact_rune", foe.body_center() + Vector2(-60, 0))
-	_number("-%d" % e["lost"], foe, Kit.GOLD, 42)
+	_number("-%d" % e["lost"], foe, Kit.SUNNY, 42)
 	_land(e)
 	await _wait(0.08)
 
@@ -285,7 +300,7 @@ func _on_bite(e: Dictionary) -> void:
 func _on_item(e: Dictionary) -> void:
 	var holder: Actor = heroes[e["holder"]]
 	item_used.emit(e["holder"], e["item"])
-	_number(ItemLibrary.ITEMS[e["item"]]["name"], holder, Kit.GOLD, 24, 1.1, 34.0)
+	_number(ItemLibrary.ITEMS[e["item"]]["name"], holder, Kit.SUNNY, 24, 1.1, 34.0)
 	Sfx.play_varied("fx_sparkle")
 	if _attacker == null: # nobody is mid-swing, so any blow is the holder's own
 		_attacker = holder
@@ -304,6 +319,8 @@ func _on_intent(e: Dictionary) -> void:
 	foe.z_index = 5
 	foe.set_pose("windup")
 	foe.shiver(_beat(0.3), 3.0 if _style.get("heavy", false) else 1.5)
+	if CAST_LIGHT.has(foe_id):
+		foe.lit_by(CAST_LIGHT[foe_id], 0.8, 0.8)
 	Sfx.play_varied("foe_windup")
 	foe_moving.emit(e["name"])
 	await _wait(0.5 if e["attacks"] else 0.35)
@@ -330,7 +347,7 @@ func _on_hit(e: Dictionary) -> void:
 		if foe.lunge().distance_to(spot) > 4:
 			foe.set_pose("strike")
 			Sfx.play_varied("dash")
-			await foe.travel(spot, _beat(0.15)).finished
+			await foe.travel(spot, _beat(0.28)).finished
 	foe.set_pose("strike")
 	if _style.has("bolt"):
 		var from := foe.body_center() + Vector2(-90, 0)
@@ -361,13 +378,13 @@ func _hero_takes(h: Dictionary) -> void:
 	if h["blocked"] > 0:
 		_burst("shield", a.body_center() + Vector2(12, 0))
 	if h["lost"] == 0:
-		_number("Blocked", a, Kit.BLUE, 24)
+		_number("Blocked", a, Kit.SKY, 24)
 		a.recoil(4.0)
 	else:
 		Sfx.play_varied("hero_hurt")
 		a.set_pose("hurt")
 		a.recoil(14.0)
-		_number("-%d" % h["lost"], a, Kit.DANGER, 48)
+		_number("-%d" % h["lost"], a, Kit.CORAL, 48)
 
 
 func _on_rage(e: Dictionary) -> void:
@@ -395,8 +412,8 @@ func _on_effect(e: Dictionary) -> void:
 		var a: Actor = foe if id == foe_id else heroes[id]
 		_burst(EFFECT_FX.get(kind, "sparkle"), a.body_center() + Vector2(0, -6))
 		match kind:
-			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Color(0.45, 0.95, 0.55), 38)
-			"block": _number("+%d" % e["amount"], a, Kit.BLUE, 34)
+			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Kit.LEAF, 38)
+			"block": _number("+%d" % e["amount"], a, Kit.SKY, 34)
 			"lose_hp":
 				Sfx.play_varied("hero_hurt")
 				a.set_pose("hurt")
@@ -424,7 +441,7 @@ func _send_home() -> void:
 	if a.pose != "down":
 		a.set_pose("idle")
 	if a.lunge().length() > 4:
-		await a.travel(Vector2.ZERO, _beat(0.16), 24.0).finished
+		await a.travel(Vector2.ZERO, _beat(0.30), 34.0).finished
 	a.set_lunge(Vector2.ZERO)
 	a.z_index = 0
 
@@ -461,11 +478,11 @@ func _strip(path: String) -> TextureRect:
 	var t := TextureRect.new()
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load("res://assets/fx/%s.png" % path)
-	atlas.region = Rect2(0, 0, 32, 32)
+	atlas.region = Rect2(0, 0, FX_FRAME, FX_FRAME)
 	t.texture = atlas
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.size = Vector2.ONE * 32 * FX_SCALE
+	t.size = Vector2.ONE * FX_SIZE
 	t.pivot_offset = t.size / 2
 	add_child(t)
 	return t
@@ -475,22 +492,46 @@ func _strip(path: String) -> TextureRect:
 func _burst(path: String, at: Vector2, mirrored := false, heard := true) -> void:
 	if heard and FX_SOUNDS.has(path):
 		Sfx.play_varied(FX_SOUNDS[path])
+	if FX_LIGHT.has(path):
+		_light_up(FX_LIGHT[path], at)
 	var t := _strip(path)
 	t.flip_h = mirrored
-	t.position = (at - t.size / 2).round()
+	t.position = at - t.size / 2
 	var atlas: AtlasTexture = t.texture
-	var frames := int(atlas.atlas.get_width() / 32.0)
+	var frames := int(atlas.atlas.get_width() / float(FX_FRAME))
 	var tw := t.create_tween()
 	for i in frames:
-		tw.tween_callback(func(): atlas.region.position.x = i * 32)
+		tw.tween_callback(func(): atlas.region.position.x = i * FX_FRAME)
 		tw.tween_interval(1.0 / FX_FPS)
 	tw.tween_callback(t.queue_free)
-	# Swell and fade across the strip, which hides the steps between its few frames.
+	# Swell and fade across the strip, which hides the steps between its frames.
 	var time := frames / FX_FPS
 	t.scale = Vector2.ONE * 0.75
 	var soft := t.create_tween()
 	soft.tween_property(t, "scale", Vector2.ONE * 1.08, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	soft.parallel().tween_property(t, "modulate:a", 0.0, time * 0.35).set_delay(time * 0.65)
+
+
+## Everybody near a spell is lit by it, and those furthest away the least.
+func _light_up(c: Color, at: Vector2) -> void:
+	var glow := TextureRect.new()
+	glow.texture = preload("res://assets/ui/glow.png")
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.size = Vector2.ONE * 420
+	glow.position = at - glow.size / 2
+	glow.modulate = Color(c, 0.5)
+	glow.show_behind_parent = true
+	glow.material = CanvasItemMaterial.new()
+	glow.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	add_child(glow)
+	var tw := glow.create_tween()
+	tw.tween_property(glow, "modulate:a", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(glow.queue_free)
+	for a in heroes.values() + [foe]:
+		var near := 1.0 - smoothstep(60.0, 420.0, a.body_center().distance_to(at))
+		if near > 0.05:
+			a.lit_by(c, near * 0.75, 0.5)
 
 
 func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
@@ -499,18 +540,16 @@ func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
 	t.position = from - t.size / 2
 	t.rotation = (to - from).angle()
 	var atlas: AtlasTexture = t.texture
-	var frames := int(atlas.atlas.get_width() / 32.0)
+	var frames := int(atlas.atlas.get_width() / float(FX_FRAME))
 	var tw := t.create_tween()
 	tw.tween_property(t, "position", to - t.size / 2, _beat(time))
-	tw.parallel().tween_method(func(f: float): atlas.region.position.x = (int(f) % frames) * 32, 0.0, 8.0, _beat(time))
+	tw.parallel().tween_method(func(f: float): atlas.region.position.x = (int(f) % frames) * FX_FRAME, 0.0, float(frames), _beat(time))
 	await tw.finished
 	t.queue_free()
 
 
 func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.7, raised := 0.0) -> void:
-	var l := Kit.label(text, font_size, color, true)
-	l.add_theme_constant_override("outline_size", 12)
-	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
+	var l := Kit.painted(text, font_size, color)
 	l.size = Vector2(300, 50)
 	l.z_index = 1 # over the bursts
 	l.position = over.body_center() + Vector2(-150 + randf_range(-14, 14), -over.size.y * (0.25 if over == foe else 0.6) - raised)
@@ -525,7 +564,9 @@ func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.
 
 
 func _shake(amount: float) -> void:
-	var at := Vector2(14, 14)
+	Place.jolt(Vector2(amount * 1.6, amount * 0.5))
+	var rest: Vector2 = stage.get_meta("rest", stage.position)
+	stage.set_meta("rest", rest) # a second blow may land while it is still moving
 	var tw := stage.create_tween()
 	tw.tween_method(func(t: float):
-		stage.position = at + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)), 0.0, 1.0, 0.25)
+		stage.position = rest + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)), 0.0, 1.0, 0.25)

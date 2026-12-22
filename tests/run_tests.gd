@@ -386,11 +386,38 @@ func test_told_events() -> void:
 	check(hits[0]["target"] == victim.id and hits[0]["lost"] == 1 and hits[0]["blocked"] == 3, "overkill isn't counted as blocked")
 
 
-## Every fighter needs a pose strip and an attack style, and every effect a picture.
+## Every fighter needs a jointed figure, a portrait and an attack style, and every effect a picture.
 func test_art() -> void:
 	print("art")
 	var ids := PartyLibrary.MEMBERS.keys() + FoeLibrary.FOES.keys()
-	check(ids.all(func(id): return ResourceLoader.exists("res://assets/sprites/poses/%s.png" % id)), "everyone has poses")
+	var bad := PackedStringArray()
+	for id in ids:
+		if not ResourceLoader.exists("res://assets/rigs/%s.png" % id) or not ResourceLoader.exists("res://assets/portraits/%s.png" % id):
+			bad.append("%s: not painted" % id)
+			continue
+		var parts := []
+		var faces := []
+		for part in load("res://assets/rigs/%s.json" % id).data["parts"]:
+			parts.append(part["name"])
+			faces.append(part.get("face", ""))
+		if parts.size() > 32:
+			bad.append("%s: more parts than figure.gdshader has room for" % id)
+		# A face with a gap in it would leave somebody without eyes for a moment.
+		for on in ["eyes:open", "eyes:shut", "eyes:hurt", "mouth:calm", "mouth:shout", "mouth:grit"]:
+			var kind: String = on.get_slice(":", 0)
+			if faces.any(func(f): return f.begins_with(kind)) and not on in faces:
+				bad.append("%s: no %s" % [id, on])
+		for pose in Poses.SPECIAL.get(id, {}):
+			for part in Poses.SPECIAL[id][pose]:
+				if part != "root" and not part in parts and not part in Poses.EVERYBODY["down"]:
+					bad.append("%s: %s moves a %s they haven't got" % [id, pose, part])
+		if not Poses.MANNER.has(id):
+			bad.append("%s: no way of standing still" % id)
+	for art in Story.EVENT_ART.values() + Story.INTRO_ART + Story.ENDINGS.values().map(func(e): return e["art"]):
+		var path: String = art.replace("people/", "rigs/")
+		if path != "" and not ResourceLoader.exists("res://assets/%s.png" % path):
+			bad.append("no picture %s" % art)
+	check(bad.is_empty(), "everyone is painted and can move %s" % ", ".join(bad))
 	check(PartyLibrary.MEMBERS.keys().all(func(id): return BattleAnimator.HERO_STYLE.has(id)), "every member has an attack style")
 	check(FoeLibrary.FOES.keys().all(func(id): return BattleAnimator.FOE_STYLE.has(id)), "every foe has an attack style")
 	var fx := BattleAnimator.EFFECT_FX.values()
@@ -433,8 +460,6 @@ func test_content() -> void:
 		var f: Dictionary = FoeLibrary.FOES[id]
 		if not id in ["queen", "odile"] and not CardLibrary.CARDS.has(f["echo"]):
 			bad.append("%s: missing echo" % id)
-		if not ResourceLoader.exists("res://assets/sprites/%s.png" % id):
-			bad.append("%s: no sprite" % id)
 	for act in Story.ACTS.size():
 		if FoeLibrary.ids(act, "fight").size() < 2 or FoeLibrary.ids(act, "elite").is_empty() or FoeLibrary.ids(act, "boss").is_empty():
 			bad.append("act %d is short of foes" % act)

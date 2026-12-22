@@ -139,13 +139,13 @@ const EVENTS := {
 }
 
 const ENDINGS := {
-	"dawn": {"name": "The Long Morning", "art": "sprites/mender",
+	"dawn": {"name": "The Long Morning", "art": "people/mender",
 		"text": "The staff goes dark. Odile sits down on the steps of the throne, a small old woman in an apron, and behind you the hall is full. Everyone you released has come to stand there, faint as breath on glass.\n\nOne by one, they tell her their names, and she writes them down.\n\n\"And hers?\" says Bram.\n\nThe pen stops.\n\n\"Maren,\" says the Queen. \"Her name was Maren. She was funny.\"\n\nAnd Odile, at last, lets it hurt. Across Vael, people stop in the middle of the road, and look at each other, and know who they are.",
 		"tail": "It hurts. It's supposed to."},
-	"road": {"name": "The Road Home", "art": "sprites/mender",
+	"road": {"name": "The Road Home", "art": "people/mender",
 		"text": "The light goes out of the staff, and Odile folds up quietly, like someone finally allowed to sleep. The Queen takes off her cloak and puts it over her. Nobody knows what to say about that.\n\nThe spell breaks badly. Some people come back. Some come back in pieces. Some are only a warm chair and an open door.\n\nYou still carry the ones you bound. On the way home you try to work out who they were, so that you can tell somebody.",
 		"tail": "You remember most of it. Release more spirits to find another ending."},
-	"crown": {"name": "The New Crown", "art": "sprites/odile",
+	"crown": {"name": "The New Crown", "art": "people/odile",
 		"text": "Odile looks at everything you're carrying: all those voices, pressed small and useful.\n\n\"Oh,\" she says, almost kindly. \"You too.\"\n\nWhen she falls, the violet light has to go somewhere. It knows you already. It's quiet in here, and nothing hurts, and there are some strangers standing next to you who seem upset about something.\n\nThe throne is very comfortable.",
 		"tail": "You won. Bind fewer spirits to find another ending."},
 }
@@ -163,8 +163,8 @@ static func event_ids(act: int) -> Array[String]:
 
 ## Picture shown beside each event.
 const EVENT_ART := {
-	"set_table": "icons/fire_camp", "familiar_hood": "sprites/striker", "remembering_child": "icons/scroll",
-	"margin_notes": "sprites/mender", "letter_k": "icons/cards", "drowned_reader": "icons/eye",
-	"brams_post": "sprites/warden", "princess_room": "icons/heart", "sickroom": "icons/heart", "empty_court": "sprites/mirror_jester",
+	"set_table": "icons/fire_camp", "familiar_hood": "people/striker", "remembering_child": "icons/scroll",
+	"margin_notes": "people/mender", "letter_k": "icons/cards", "drowned_reader": "icons/eye",
+	"brams_post": "people/warden", "princess_room": "icons/heart", "sickroom": "icons/heart", "empty_court": "people/mirror_jester",
 }
-const INTRO_ART := ["sprites/queen", "sprites/scarecrow", "", "icons/skull"]
+const INTRO_ART := ["people/queen", "people/scarecrow", "", "icons/skull"]

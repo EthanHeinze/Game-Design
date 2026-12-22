@@ -1,13 +1,13 @@
 class_name CardView
 extends Control
-## One card: pixel frame (drawn at 2x), owner art, cost gem, text.
+## One card: a painted portrait behind a paper frame, with its cost, icon and rules.
 ## Lifts on hover or when selected; dims when it can't be picked.
 
 signal picked
 
 const SIZE := Vector2(76, 104) * 2
 const LIFT := 14.0
-const INK := Color(0.16, 0.10, 0.20)
+const INK := Kit.INK
 
 var _body: Control
 var _enabled := true
@@ -31,24 +31,21 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	_body.position = Vector2(0, 0.0 if selected else LIFT)
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
-	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
-
 	# Echoes show the foe they came from, lessons show who taught them, and the rest show the owner.
 	var portrait := card.owner_id
 	if card.owner_id == "echo":
 		portrait = card.id.trim_prefix("echo_")
 	elif card.owner_id == "lesson":
 		portrait = CardLibrary.CARDS[card.id]["owner"]
-	if card.owner_id == "curse":
-		_add_picture("icons/skull", Vector2(48, 21), Vector2(56, 56))
-	else:
-		_add_picture("sprites/%s" % portrait, Vector2(28, 17), Vector2(64, 64))
-		_add_picture("icons/%s" % card.icon(), Vector2(97, 40), Vector2(42, 42))
+	_add_picture("portraits/%s" % portrait, Vector2(12, 11), Vector2(128, 74))
+	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
+	if card.owner_id != "curse":
+		_add_picture("icons/%s" % card.icon(), Vector2(106, 52), Vector2(34, 34))
 
 	if card.owner_id != "curse":
 		_add_picture("ui/cost_gem", Vector2(-4, -4), Vector2(38, 38))
-		_add_text(str(card.cost), 32, INK, Rect2(-4, -5, 38, 38))
-	_add_text(card.name, 19, Color(0.12, 0.42, 0.24) if card.upgraded else INK, Rect2(6, 87, SIZE.x - 12, 20))
+		_add_text(str(card.cost), 24, INK, Rect2(-4, -5, 38, 38))
+	_add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 87, SIZE.x - 12, 20))
 	_add_rules(card.text)
 
 	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
@@ -75,7 +72,7 @@ func _set_state(card: CardDef, reason: String, relay_ready: bool, selected: bool
 	_relay = relay_ready and card.has_relay()
 	tooltip_text = "\n".join(PackedStringArray([reason, card.glossary()])).strip_edges()
 	_tag.text = "RELAY READY" if _relay else PartyLibrary.member_name(card.owner_id).to_upper() + ("  RARE" if card.rare else "")
-	_tag.add_theme_font_size_override("font_size", 14 if _relay else 12)
+	_tag.add_theme_font_size_override("font_size", 13 if _relay else 11)
 	_tag.add_theme_color_override("font_color", Color(0.72, 0.20, 0.10) if _relay else Color(0.45, 0.38, 0.33))
 	if _bobbing != null:
 		_bobbing.kill()
@@ -88,7 +85,7 @@ func _set_state(card: CardDef, reason: String, relay_ready: bool, selected: bool
 
 
 func _shade() -> Color:
-	return Color.WHITE if _enabled else Color(0.5, 0.48, 0.58)
+	return Color.WHITE if _enabled else Color(0.66, 0.62, 0.66)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -130,7 +127,8 @@ func _bounce(from: float) -> void:
 
 
 func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:
-	var t := Kit.picture(path, 1)
+	var t := Kit.picture(path, sz.y)
+	t.custom_minimum_size = Vector2.ZERO
 	t.position = pos
 	t.size = sz
 	_body.add_child(t)
@@ -142,13 +140,13 @@ func _add_rules(text: String) -> void:
 	r.bbcode_enabled = true
 	r.scroll_active = false
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r.add_theme_font_size_override("normal_font_size", 19)
+	r.add_theme_font_size_override("normal_font_size", 15)
 	r.add_theme_color_override("default_color", INK.lightened(0.1))
-	r.add_theme_constant_override("line_separation", -5)
+	r.add_theme_constant_override("line_separation", -4)
 	r.position = Vector2(9, 106)
 	r.size = Vector2(SIZE.x - 18, 84)
 	var numbers := RegEx.create_from_string("[+x]?\\d+")
-	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=25][color=#a3172b]$0[/color][/font_size]", true)
+	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=20][color=#a3172b]$0[/color][/font_size]", true)
 	_body.add_child(r)
 
 

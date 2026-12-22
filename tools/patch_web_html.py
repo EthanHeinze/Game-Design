@@ -49,8 +49,8 @@ shim = """<script>
 """
 meta = ('<meta name="claude:search" content="The Hollowing, a playable browser build of an original fantasy '
         'party deckbuilding roguelike. Lead heroes who share one deck across a three-act campaign map, fight '
-        'hollowed enemies, then release or bind their spirits to add cards and shape the ending. Pixel-art '
-        'cards on a swirling purple backdrop.">\n')
+        'hollowed enemies, then release or bind their spirits to add cards and shape the ending. Hand-painted '
+        'storybook scenery and characters.">\n')
 
 assert '<script src="index.js"></script>' in html
 html = html.replace('<script src="index.js"></script>', shim + '\t\t<script src="index.js"></script>', 1)

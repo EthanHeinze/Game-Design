@@ -22,5 +22,5 @@
   0.16 s, so a double tap can't pick something on the next screen. The top bar and party strip stay put.
 - The hand keeps one `CardView` per card for as long as it's held, so cards glide to new slots, fly to whoever
   plays them, and sweep to the discard pile.
-- Text and buttons always come to rest at scale 1. Pixel fonts look ragged at anything else.
-- Fighters stretch briefly into each pose (`STRETCH` in `actor.gd`) and lean back before a lunge.
+- Text and buttons always come to rest at scale 1, where text is sharpest.
+- How characters and scenery move is in [ART.md](ART.md).

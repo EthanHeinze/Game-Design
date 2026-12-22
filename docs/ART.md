@@ -1,56 +1,84 @@
-# Art direction (first pass)
+# Art direction
 
-**Goal:** a fantasy party roguelike that borrows the *feel* of the reference image (chunky pixel
-cards, a moody swirling purple backdrop, a soft CRT glow) while every character, card, frame and
-layout is our own. We don't copy or trace anything from any existing game.
+**Goal:** a fantasy party roguelike that feels like a hand-painted animated film: gouache skies, tall
+summer clouds, warm low light, soft rounded characters who are never quite still. The reference is
+Studio Ghibli's *style*. Every character, place, card and layout is our own, and we don't copy or trace
+anything from any film or game.
 
-## What's in this pass
+## Light and colour
 
-- **Party (32x32 box, facing right), in `tools/heroes.py`.** Personality comes from the story:
-  - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, broken plume, dented oak shield.
-  - *Kestrel, Striker:* crouched and smirking, hawk-beak hood, stolen feather, long scarf.
-  - *Odile, Mender:* bent and clever, round glasses, untidy bun with a pen in it, the notebook on her belt.
-  - *Vesper, Hexer:* scowl, smudged eyes, crooked hat, a diary that never quite stops burning.
+- Shadows are never grey. They lean violet or blue outdoors and warm on skin. Highlights lean yellow.
+- Things further away get paler and bluer. The brightest, most saturated colour belongs to the characters.
+- Each place has its own light, set in `FINE` in `scripts/ui/place.gd`: the colour of the air, the colour
+  of the sun and where it comes from. Everybody standing there is lit by it, with a rim of sun along
+  the edge that faces it (`shaders/figure_light.gdshader`).
+- Spells light up whoever is near them (`FX_LIGHT` in `battle_animator.gd`), and casters glow while a
+  spell gathers (`CAST_LIGHT`).
+
+| Place | Where | Light |
+|---|---|---|
+| `valley` | Title, endings | Clear summer noon |
+| `fields` | Act 1 | Late golden afternoon |
+| `archive` | Act 2 | Green light through tall windows, over water |
+| `crown` | Act 3 | Sunset over the city |
+| `rite` | The last fight | Moonlit violet |
+| `camp` | Campfires | Night, lit warm from below |
+
+## Characters
+
+All in `tools/paint/`: party in `heroes.py`, foes in `foes.py`, faces in `heads.py`.
+
+- **Party (facing right, about 150 units tall).** Personality comes from the story:
+  - *Bram, Warden:* old and broad, white moustache out of a pushed-up visor, dented oak shield.
+  - *Kestrel, Striker:* on their toes and smiling, hawk-beak hood, stolen feather, long scarf.
+  - *Odile, Mender:* bent and clever, round glasses, untidy bun with a pen in it, a notebook on her belt.
+  - *Vesper, Hexer:* scowl, crooked hat, a diary that never quite stops burning.
   - *Toma, Runesmith:* big, bald and kind, goggles up, a child's drawing in his apron pocket.
   - *Linnet, Bard:* small and loud, pink coat, too many ribbons, a cracked lute.
   - *Ansel, Duelist:* perfect coat and posture, thin moustache, one glove.
-  - *Hob, Keeper:* white whiskers and a leaf in his hat, standing behind Biscuit the badger.
-  - *Morrow, Sexton:* tall and muddy, flat hat, long grey plait, a spade and a lantern.
-- **Foes (48x48 box, facing left), in `tools/foes.py`.** Every hollowed foe has the same violet glow
-  where a person used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's
-  wagging tail, the bird nesting on the Colossus, the notches in the Executioner's axe. Keep both for any new one.
-  *Odile* as the last boss is the exception: she isn't hollowed. She keeps her bun, pen and kind smile, but
-  she floats, her notebook has come apart round her, and the glow is in her glasses and staff.
-- **Poses:** idle, breathe, blink, windup, strike, hurt, plus cast and down for the party. Weapons may
-  leave the box. `assets/sprites/poses/` has the strips; `assets/sprites/` has the idle portrait.
-- **Effects (32x32 strips), in `tools/fx.py`:** slashes, claws, fire, ink, shields, projectiles.
-- **Items (12x12 plus outline), in `tools/items.py`.**
-- **Numbers** are bigger than the words around them: red on cards, white with a dark outline on health bars.
-- **Icons (12x12 plus outline):** card effects and map rooms.
-- **Cards (76x104, shown at 2x):** cream face, thick border in the owner's colour (one per member,
-  teal for Echoes), rounded pixel corners, a dark art window, and a gold cost gem.
-- **Backdrop:** a slow, banded, posterised swirl shader in deep purple and teal
-  (`shaders/swirl_background.gdshader`).
-- **CRT pass:** light scanlines, colour fringing, vignette and glow over the whole screen
-  (`shaders/crt_overlay.gdshader`). Keep it subtle so text stays readable.
-- **Fonts:** Jersey 15 for everything with numbers in it, because its digits are easy to tell apart.
-  Pixelify Sans for the title only (its 5 looks like an S). Both SIL Open Font License, in `assets/fonts/`.
+  - *Hob, Keeper:* white whiskers and a leaf in his hat, with Biscuit the badger.
+  - *Morrow, Sexton:* muddy, flat hat, long grey plait, a spade and a lantern.
+- **Foes (facing left, about 240 units tall).** Every hollowed foe has the same violet glow where a person
+  used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's wagging tail,
+  the bird nesting on the Colossus. Keep both for any new one. *Odile* as the last boss is the exception:
+  she isn't hollowed. She keeps her bun, pen and kind smile, but she floats, and her notebook has come apart.
 
-## Palette
+## How they move
 
-Outline `#1B1426`. Card cream `#F3E9D2`. Gold `#F6C452`. Arcane purple `#CC6EFF`.
-Member colours: Warden blue `#3E70D6`, Striker red `#D64240`, Mender green `#4EBA6E`.
-The full palette is in `tools/gen_art.py`.
+There are no animation frames. Each character is one sheet of parts (`assets/rigs/<id>.png`) and a list of
+how they join (`.json`). `Rig` draws them as one bendy figure.
 
-## How attacks play
+- `scripts/ui/poses.gd` says what each pose looks like, as angles per joint, and how everyone stands,
+  breathes and fidgets. Anything a character doesn't list comes from `EVERYBODY`.
+- Every joint is a spring chasing its pose, so moves overshoot and settle, and can be interrupted at any
+  moment without a jump. How fast and how loose is `PACE` in `actor.gd`: windups gather, blows snap.
+- Capes, hair, scarves and ribbons (parts marked `sway`) are dragged behind the body and moved by the wind.
+- Running is worked out from how fast the figure is travelling, so any lunge has footsteps.
 
 `CombatState` resolves a card at once and reports each blow (`happened`). `BattleAnimator` queues those
-and acts them out; it never changes the rules. How each fighter attacks (dash, hop or cast, which
-effect, what flies off them) is in `HERO_STYLE` and `FOE_STYLE` at the top of
-`scripts/ui/battle_animator.gd`. Playing cards quickly speeds the animations up.
+and acts them out; it never changes the rules. How each fighter attacks is in `HERO_STYLE` and
+`FOE_STYLE` at the top of `battle_animator.gd`. Playing cards quickly speeds the animations up.
 
-## Editing the art
+## Places
 
-Characters are drawn by one function each, called once per pose; cards and icons are text grids, one
-character per pixel. Outlines are added automatically. Edit, run `python3 tools/gen_art.py`, and Godot
-reimports the PNGs. Once real hand-drawn art exists, replace the PNGs and retire the generator.
+`Place` stacks five painted layers (sky, clouds, far, near, front) that slide past each other. Clouds
+drift, their shadows cross the ground, water ripples, grass bends, and something is always in the air:
+petals, chaff, dust or fireflies. `shaders/finish.gdshader` is the last pass: a soft bloom, slightly darker
+corners and a trace of paper. Keep it subtle so text stays crisp.
+
+## Paper and text
+
+- Panels and cards are cream paper with brown ink. On paper use the ink colours in `kit.gd` (`TEXT`, `GOLD`,
+  `DANGER`...). Straight on the scenery use `Kit.painted()` and the light colours, which have a dark outline.
+- Numbers are bigger than the words around them: red on cards, white with an outline on health bars.
+- **Fonts:** Overlock Black for reading, Kaisei Decol Bold for titles. Both SIL Open Font License, in
+  `assets/fonts/`.
+
+## Repainting
+
+`python3 tools/paint/build.py` repaints everything in about half a minute. Add names to do less:
+`build.py mender`, `build.py fields`, `build.py fx`, `build.py ui`, `build.py things` (icons and items). It needs
+`skia-python`, `numpy`, `scipy` and `Pillow`. Godot reimports the results.
+
+To add a character: draw them in `heroes.py` or `foes.py`, add a face crop to `FACES` in `ui.py`, a line to
+`MANNER` and any special poses in `poses.gd`, and a style in `battle_animator.gd`. The tests say what is missing.

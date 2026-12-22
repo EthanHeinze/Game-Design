@@ -108,7 +108,7 @@ static func pop(control: Control, amount := 1.18) -> void:
 
 
 ## Makes a button answer to the pointer: bounces on hover, sinks when held, springs back.
-## It always comes to rest at its true size, because pixel text looks ragged at any other.
+## It always comes to rest at its true size, where text is sharpest.
 static func liven(b: BaseButton, sound: String, grow := 1.05) -> void:
 	var m := of(b)
 	b.mouse_entered.connect(func():

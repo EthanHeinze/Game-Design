@@ -2,30 +2,67 @@ class_name Kit
 extends RefCounted
 ## Shared look: colours and small widget builders used by every screen.
 
-const PANEL_ARCANE := preload("res://assets/ui/panel_arcane.png")
-const PANEL_GOLD := preload("res://assets/ui/panel_gold.png")
+const PAPER := preload("res://assets/ui/panel.png")
+const PAPER_LIT := preload("res://assets/ui/panel_lit.png")
+const PAPER_THIN := preload("res://assets/ui/panel_thin.png")
+const TITLE_FONT := preload("res://assets/fonts/KaiseiDecol-Bold.ttf")
 
-const TEXT := Color(0.95, 0.91, 0.84)
-const DIM := Color(0.74, 0.69, 0.76)
-const GOLD := Color(0.96, 0.77, 0.32)
-const DANGER := Color(1.0, 0.42, 0.42)
-const BLUE := Color(0.55, 0.78, 1.0)
-const ARCANE := Color(0.82, 0.52, 1.0)
-const INK := Color(0.16, 0.08, 0.06)
+# Inks, for writing on paper.
+const TEXT := Color(0.24, 0.16, 0.12)
+const DIM := Color(0.46, 0.37, 0.30)
+const GOLD := Color(0.62, 0.31, 0.07)
+const DANGER := Color(0.72, 0.13, 0.12)
+const BLUE := Color(0.12, 0.35, 0.58)
+const ARCANE := Color(0.46, 0.22, 0.60)
+const INK := Color(0.22, 0.13, 0.10)
+# Paints, for writing straight onto the scenery. These always get a dark outline.
+const CREAM := Color(1.0, 0.97, 0.88)
+const SUNNY := Color(1.0, 0.85, 0.42)
+const CORAL := Color(1.0, 0.60, 0.50)
+const SKY := Color(0.70, 0.90, 1.0)
+const LEAF := Color(0.70, 0.96, 0.58)
 
 
-static func panel(tex: Texture2D = PANEL_ARCANE, padding := 10) -> PanelContainer:
+static func panel(tex: Texture2D = PAPER, padding := 14) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", panel_box(tex, padding))
 	return p
 
 
-static func panel_box(tex: Texture2D, padding := 10) -> StyleBoxTexture:
+static func panel_box(tex: Texture2D, padding := 14) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
 	sb.texture = tex
-	sb.set_texture_margin_all(3)
+	sb.set_texture_margin_all(16)
 	sb.set_content_margin_all(padding)
+	sb.content_margin_left = padding + 5
+	sb.content_margin_right = padding + 5
 	return sb
+
+
+## Writing that sits on the scenery instead of on paper.
+static func painted(text: String, font_size: int, color: Color = CREAM, centered := true) -> Label:
+	return outlined(label(text, font_size, color, centered), maxi(6, int(font_size * 0.32)))
+
+
+static func outlined(l: Label, width: int) -> Label:
+	l.add_theme_constant_override("outline_size", width)
+	l.add_theme_color_override("font_outline_color", Color(0.20, 0.12, 0.16, 0.92))
+	return l
+
+
+## A title in the storybook hand. On scenery it is painted, on paper it is inked.
+static func title(text: String, font_size: int, on_paper := false) -> Label:
+	var l := label(text, font_size, GOLD) if on_paper else painted(text, font_size)
+	l.add_theme_font_override("font", TITLE_FONT)
+	return l
+
+
+## A slip of paper with a few lines on it.
+static func note(text: String, font_size: int, width: int) -> Control:
+	var p := panel(PAPER, 16)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.add_child(prose(text, font_size, width, TEXT, true))
+	return p
 
 
 static func label(text: String, font_size: int, color: Color = TEXT, centered := false) -> Label:
@@ -33,9 +70,6 @@ static func label(text: String, font_size: int, color: Color = TEXT, centered :=
 	l.text = text
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
-	l.add_theme_constant_override("shadow_offset_x", 2)
-	l.add_theme_constant_override("shadow_offset_y", 2)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if centered:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -47,7 +81,7 @@ static func prose(text: String, font_size: int, width: int, color: Color = TEXT,
 	var l := label(text, font_size, color, centered)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = width
-	l.add_theme_constant_override("line_spacing", 4)
+	l.add_theme_constant_override("line_spacing", -1)
 	return l
 
 
@@ -56,25 +90,20 @@ static func button(text: String, pressed: Callable, width := 170, sound := "clic
 	b.text = text
 	b.custom_minimum_size = Vector2(width, 46)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", 24)
-	var fills := {
-		"normal": Color(0.85, 0.55, 0.16), "hover": Color(0.96, 0.68, 0.22),
-		"pressed": Color(0.70, 0.42, 0.10), "disabled": Color(0.35, 0.30, 0.36),
-	}
-	for state in fills:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = fills[state]
-		sb.border_color = Color(0.11, 0.08, 0.15)
-		sb.set_border_width_all(3)
-		sb.border_width_bottom = 6
-		sb.set_corner_radius_all(4)
-		sb.content_margin_left = 14
-		sb.content_margin_right = 14
+	b.add_theme_font_size_override("font_size", 20)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxTexture.new()
+		sb.texture = load("res://assets/ui/button_%s.png" % state)
+		sb.set_texture_margin_all(22)
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
+		sb.content_margin_top = 6 if state != "pressed" else 9
+		sb.content_margin_bottom = 9 if state != "pressed" else 6
 		b.add_theme_stylebox_override(state, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(state, INK)
-	b.add_theme_color_override("font_disabled_color", Color(0.62, 0.58, 0.66))
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.40, 0.38))
 	Motion.liven(b, sound)
 	b.pressed.connect(pressed)
 	return b
@@ -108,8 +137,8 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 	b.custom_minimum_size = Vector2(width, 0)
 	Motion.liven(b, sound, 1.025)
 	b.pressed.connect(pressed)
-	var normal := panel_box(PANEL_ARCANE)
-	var hover := panel_box(PANEL_GOLD)
+	var normal := panel_box(PAPER_THIN)
+	var hover := panel_box(PAPER_LIT)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("disabled", normal)
 	b.add_theme_stylebox_override("hover", hover)
@@ -117,31 +146,43 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var v := vbox(4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.position = Vector2(16, 11)
-	v.add_child(label(title, 24, GOLD))
-	v.add_child(prose(detail, 21, width - 32))
+	v.position = Vector2(18, 12)
+	v.add_child(label(title, 21, GOLD))
+	v.add_child(prose(detail, 18, width - 36))
 	b.add_child(v)
-	v.resized.connect(func(): b.custom_minimum_size.y = v.size.y + 22)
+	v.resized.connect(func(): b.custom_minimum_size.y = v.size.y + 25)
 	if not enabled:
-		b.modulate = Color(0.55, 0.52, 0.6)
+		b.modulate = Color(1, 1, 1, 0.55)
 	return b
 
 
-static func picture(path: String, scale_factor: int) -> TextureRect:
+## A picture `tall` pixels high.
+static func picture(path: String, tall: float) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = load("res://assets/%s.png" % path)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.custom_minimum_size = t.texture.get_size() * scale_factor
+	t.custom_minimum_size = t.texture.get_size() * (tall / t.texture.get_height())
 	t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
 
 
+## The picture beside a page of story. Anybody in it is alive, and looks towards the words.
+static func illustration(path: String, tall: float) -> Control:
+	if not path.begins_with("people/"):
+		return picture(path, tall * 0.7)
+	var id := path.trim_prefix("people/")
+	var hero := PartyLibrary.MEMBERS.has(id)
+	var a := Actor.new().setup(id, tall / (42.0 if hero else 52.0)).indoors()
+	return a if hero else a.face_other_way()
+
+
 ## A passive item's picture. Hovering over it says what the item does.
-static func item_icon(id: String, scale_factor: int) -> TextureRect:
-	var t := picture("items/%s" % id, scale_factor)
+static func item_icon(id: String, tall: float) -> TextureRect:
+	var t := picture("items/%s" % id, tall)
 	t.mouse_filter = Control.MOUSE_FILTER_PASS # clicks still reach the panel behind
 	t.tooltip_text = "%s\n%s\n\"%s\"" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id), ItemLibrary.ITEMS[id]["lore"].replace("\"", "")]
 	return t
@@ -154,20 +195,21 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.05, 0.12)
-	bg.border_color = Color(0.11, 0.08, 0.15)
+	fill = fill.lerp(Color(0.80, 0.62, 0.42), 0.22) # mixed on the same palette as everything else
+	bg.bg_color = Color(0.36, 0.27, 0.24)
+	bg.border_color = INK
 	bg.set_border_width_all(2)
+	bg.set_corner_radius_all(9)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = fill
-	fg.border_color = fill.darkened(0.4)
-	fg.border_width_bottom = 3
+	fg.border_color = INK
+	fg.set_border_width_all(2)
+	fg.set_corner_radius_all(9)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fg)
 	bar.max_value = max_hp
 	bar.value = hp
-	var l := label("%d / %d" % [hp, max_hp], 22, Color.WHITE, true)
-	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.12))
+	var l := outlined(label("%d / %d" % [hp, max_hp], 19, Color.WHITE, true), 7)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.add_child(l)
@@ -235,7 +277,7 @@ static func clear(node: Node) -> void:
 
 static func tooltip_theme() -> Theme:
 	var t := Theme.new()
-	t.set_stylebox("panel", "TooltipPanel", panel_box(PANEL_GOLD, 8))
-	t.set_font_size("font_size", "TooltipLabel", 18)
+	t.set_stylebox("panel", "TooltipPanel", panel_box(PAPER, 12))
+	t.set_font_size("font_size", "TooltipLabel", 17)
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	return t

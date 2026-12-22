@@ -1,12 +1,12 @@
 class_name CombatUI
 extends MarginContainer
-## Combat screen: party on the left, enemy on the right, hand along the bottom,
-## battle log on the side. BattleAnimator acts out the blows. Emits `finished` once the fight is decided.
+## Combat screen: the party and the enemy stand in the scenery with their plates at their feet, the
+## hand runs along the bottom, and the battle log sits beside it. BattleAnimator acts out the blows. Emits `finished` once the fight is decided.
 
 signal finished(won: bool)
 
-const FOE_COLOR := Color(0.75, 0.40, 1.0)
-const HAND_WIDTH := 960
+const FOE_COLOR := Color(0.66, 0.38, 0.86)
+const HAND_WIDTH := 940
 const DEAL_GAP := 0.06
 
 var combat: CombatState
@@ -34,7 +34,7 @@ var _log_text: RichTextLabel
 var _selected := -1
 ## Everyone's numbers as currently shown, by id. Lags the rules while blows are acted out.
 var _shown := {}
-## Each member's widgets, by id: marker, panel, actor, name, bar, status.
+## Each member's widgets, by id: marker, whole (what can be clicked), panel, actor, name, bar, status.
 var _plates := {}
 ## True from End Turn until the enemy has finished acting on screen.
 var _enemy_acting := false
@@ -63,17 +63,15 @@ func _enter() -> void:
 # ------------------------------------------------------------------ layout
 
 func _build_layout() -> void:
-	var root := Kit.hbox(14)
+	var root := Kit.vbox(8)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	var main := Kit.vbox(4)
-	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(main)
 
 	var field := HBoxContainer.new()
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(field)
+	root.add_child(field)
 	_shown = {combat.enemy.id: combat.enemy.copy()}
-	_party_box = Kit.hbox(8)
+	_party_box = Kit.hbox(12)
 	_party_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	field.add_child(_party_box)
 	for u in combat.party:
@@ -82,39 +80,42 @@ func _build_layout() -> void:
 	field.add_child(Kit.spacer())
 	field.add_child(_build_enemy())
 
-	var info := Kit.hbox(18)
-	main.add_child(info)
-	_energy_label = Kit.label("", 33, Kit.GOLD)
-	info.add_child(_energy_label)
-	_piles_label = Kit.label("", 22, Kit.DIM)
-	_piles_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(_piles_label)
-	_end_turn_button = Kit.button("End Turn", _on_end_turn, 170, "end_turn")
-	info.add_child(_end_turn_button)
-
+	var low := Kit.hbox(12)
+	root.add_child(low)
 	_hand_box = Control.new()
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_box.resized.connect(_place_hand)
 	_hand_box.custom_minimum_size = Vector2(0, CardView.SIZE.y + CardView.LIFT)
-	main.add_child(_hand_box)
+	low.add_child(_hand_box)
 
-	var log_panel := Kit.panel()
-	log_panel.custom_minimum_size = Vector2(270, 0)
-	root.add_child(log_panel)
-	var log_v := Kit.vbox()
-	log_panel.add_child(log_v)
-	var log_top := Kit.hbox()
-	log_v.add_child(log_top)
-	var log_title := Kit.label("Battle Log", 19, Kit.GOLD)
-	log_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	log_top.add_child(log_title)
-	log_top.add_child(Kit.sound_button())
+	var side := Kit.vbox(8)
+	side.custom_minimum_size = Vector2(290, 0)
+	low.add_child(side)
+	var turn := Kit.hbox(10)
+	side.add_child(turn)
+	_energy_label = Kit.painted("", 24, Kit.SUNNY)
+	_energy_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	turn.add_child(_energy_label)
+	_end_turn_button = Kit.button("End Turn", _on_end_turn, 136, "end_turn")
+	turn.add_child(_end_turn_button)
+	var log_panel := Kit.panel(Kit.PAPER, 12)
+	log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(log_panel)
 	_log_text = RichTextLabel.new()
-	_log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_text.scroll_following = true
-	_log_text.add_theme_font_size_override("normal_font_size", 18)
-	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
-	log_v.add_child(_log_text)
+	_log_text.add_theme_font_size_override("normal_font_size", 15)
+	_log_text.add_theme_color_override("default_color", Kit.TEXT)
+	log_panel.add_child(_log_text)
+
+	# Laid over the sky, out of the field's way.
+	var top := Kit.hbox(10)
+	top.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top)
+	top.add_child(Kit.sound_button())
+	_piles_label = Kit.painted("", 16, Kit.CREAM, false)
+	top.add_child(_piles_label)
 
 	_flights = Control.new()
 	_flights.top_level = true
@@ -127,7 +128,7 @@ func _build_layout() -> void:
 	var actors := {}
 	for id in _plates:
 		actors[id] = _plates[id]["actor"]
-	_animator.setup(actors, _enemy_actor, combat.enemy.id, root)
+	_animator.setup(actors, _enemy_actor, combat.enemy.id, field)
 	_animator.units_changed.connect(func(units):
 		_shown = units
 		_refresh_units())
@@ -144,15 +145,15 @@ func _build_enemy() -> Control:
 	v.custom_minimum_size = Vector2(320, 0)
 	v.alignment = BoxContainer.ALIGNMENT_END
 
-	var intent_panel := Kit.panel(Kit.PANEL_GOLD, 7)
+	var intent_panel := Kit.panel(Kit.PAPER, 10)
 	intent_panel.z_index = 10 # stays readable over tall hats
 	v.add_child(intent_panel)
 	_intent_panel = intent_panel
 	var iv := Kit.vbox(0)
 	intent_panel.add_child(iv)
-	_intent_name = Kit.label("", 20, Kit.GOLD, true)
+	_intent_name = Kit.label("", 18, Kit.GOLD, true)
 	iv.add_child(_intent_name)
-	_intent_label = Kit.prose("", 23, 300, Kit.TEXT, true)
+	_intent_label = Kit.prose("", 19, 296, Kit.TEXT, true)
 	_intent_label.add_theme_constant_override("line_spacing", 0)
 	iv.add_child(_intent_label)
 
@@ -161,49 +162,60 @@ func _build_enemy() -> Control:
 	v.add_child(headroom)
 	_enemy_actor = Actor.new().setup(combat.enemy.id, 5)
 	v.add_child(_enemy_actor)
-	_enemy_name = Kit.label(combat.enemy.display_name, 24, Kit.TEXT, true)
-	v.add_child(_enemy_name)
+	var plate := Kit.panel(Kit.PAPER_THIN, 8)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(plate)
+	var inner := Kit.vbox(3)
+	plate.add_child(inner)
+	_enemy_name = Kit.label(combat.enemy.display_name, 20, Kit.TEXT, true)
+	inner.add_child(_enemy_name)
 	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
-	v.add_child(_enemy_bar)
-	_enemy_status = Kit.label("", 22, Kit.BLUE, true)
-	v.add_child(_enemy_status)
+	inner.add_child(_enemy_bar)
+	_enemy_status = Kit.label(" ", 18, Kit.BLUE, true)
+	inner.add_child(_enemy_status)
 	return v
 
 
 func _build_plate(u: Unit) -> Control:
 	var v := Kit.vbox(2)
 	v.custom_minimum_size = Vector2(150, 0)
-	var marker := Kit.label(" ", 23, Kit.DANGER, true)
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	var marker := Kit.painted(" ", 20, Kit.CORAL)
+	marker.z_index = 10 # stays readable over feathers
 	v.add_child(marker)
-	var panel := Kit.panel()
-	panel.gui_input.connect(func(event):
+	# The whole of them can be clicked, from hat to plate.
+	var whole := Kit.vbox(9)
+	whole.mouse_filter = Control.MOUSE_FILTER_STOP
+	whole.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_on_ally_clicked(u))
-	panel.tooltip_text = _trait_text(u)
-	v.add_child(panel)
-	var inner := Kit.vbox(4)
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(inner)
+	whole.tooltip_text = _trait_text(u)
+	v.add_child(whole)
 	var actor := Actor.new().setup(u.id, 4)
-	inner.add_child(actor)
+	whole.add_child(actor)
 	if not u.is_alive():
 		actor.set_pose("down")
-	var name_label := Kit.label(u.display_name, 19, Kit.TEXT, true)
+	var panel := Kit.panel(Kit.PAPER_THIN, 8)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	whole.add_child(panel)
+	var inner := Kit.vbox(3)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(inner)
+	var name_label := Kit.label(u.display_name, 17, Kit.TEXT, true)
 	inner.add_child(name_label)
 	var bar := Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128)
 	inner.add_child(bar)
-	var status := Kit.prose(" ", 20, 132, Kit.BLUE, true)
-	status.custom_minimum_size.y = 42
-	status.add_theme_constant_override("line_spacing", 0)
+	var status := Kit.prose(" ", 16, 128, Kit.BLUE, true)
+	status.add_theme_constant_override("line_spacing", -4)
 	inner.add_child(status)
 	var row := Kit.hbox(6, true)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(row)
 	var icons := {}
 	for id in u.items:
-		icons[id] = Kit.item_icon(id, 2)
+		icons[id] = Kit.item_icon(id, 30)
 		row.add_child(icons[id])
-	_plates[u.id] = {"items": icons, "marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	_plates[u.id] = {"items": icons, "marker": marker, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
 	return v
 
 
@@ -217,9 +229,9 @@ func _refresh_plate(u: Unit) -> void:
 	var choosing := _selected >= 0 and u.is_alive()
 
 	p["marker"].text = "Choose" if choosing else ("Incoming %d" % combat.intent_damage(u) if in_danger else " ")
-	p["marker"].add_theme_color_override("font_color", Kit.GOLD if choosing else Kit.DANGER)
-	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PANEL_GOLD if choosing else Kit.PANEL_ARCANE))
-	p["panel"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
+	p["marker"].add_theme_color_override("font_color", Kit.SUNNY if choosing else Kit.CORAL)
+	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER_THIN, 8))
+	p["whole"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
 	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
 	p["name"].add_theme_color_override("font_color", Kit.TEXT if shown.is_alive() else Kit.DIM)
 	Kit.set_hp(p["bar"], shown.hp)
@@ -303,10 +315,10 @@ func _refresh_controls() -> void:
 		last = "     Last played: %s" % PartyLibrary.member_name(combat.last_owner_id)
 	_piles_label.text = "Turn %d     Draw %d     Discard %d%s" % [
 		combat.turn, combat.draw_pile.size(), combat.discard_pile.size(), last]
-	_piles_label.add_theme_color_override("font_color", Kit.DIM)
+	_piles_label.add_theme_color_override("font_color", Kit.CREAM)
 	if _selected >= 0:
 		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
-		_piles_label.add_theme_color_override("font_color", Kit.GOLD)
+		_piles_label.add_theme_color_override("font_color", Kit.SUNNY)
 	_end_turn_button.disabled = _enemy_acting or combat.phase != CombatState.Phase.PLAYER_TURN
 
 
@@ -391,19 +403,17 @@ func _let_go(card: CardDef) -> void:
 			actor = _plates[combat.living_party()[0].id]["actor"]
 		var to := actor.global_position + actor.size / 2 - view.global_position - view.size / 2
 		tw = m.glide(to, 0.25, 0.0, 0.34)
-		tw.tween_property(view, "modulate", Color(1.8, 1.7, 1.4, 0.0), 0.2).set_delay(0.12)
+		tw.tween_property(view, "modulate", Color(1.4, 1.35, 1.2, 0.0), 0.2).set_delay(0.12)
 	tw.finished.connect(view.queue_free)
 
 
 ## A short banner across the field. Doesn't hold anything up.
 func _announce(text: String) -> void:
 	Sfx.play("your_turn")
-	var l := Kit.label(text, 58, Kit.GOLD, true)
-	l.add_theme_constant_override("outline_size", 12)
-	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
+	var l := Kit.title(text, 62)
 	_flights.add_child(l)
-	l.size = Vector2(500, 70)
-	l.position = Vector2(size.x / 2 - 400, 66)
+	l.size = Vector2(500, 90)
+	l.position = Vector2(size.x / 2 - 250, 90)
 	Motion.enter(l, 0.0, Vector2(-120, 0))
 	var tw := l.create_tween()
 	tw.tween_interval(0.65)

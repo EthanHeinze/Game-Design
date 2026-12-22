@@ -15,7 +15,7 @@ const MEMBERS := {
 	"hexer": {"name": "Hexer", "person": "Ember", "hp": 22, "color": Color(0.60, 0.38, 0.86),
 		"cards": ["hex_bolt", "hex_bolt", "wither", "evil_eye"],
 		"traits": ["slow_match", "cruel_eye", "hexer_hp"], "items": ["diary", "cats_tooth", "black_candle"],
-		"pitch": "She had burned her own diaries, so that the spell would have nothing to take. \"I still know who I am angry with,\" said Ember, \"and that is enough to be going on with.\"",
+		"pitch": "\"Everybody else got sad,\" said Ember. \"I got angry. It has kept me awake for a year, and I would like to do something useful with it.\"",
 		"style": "Lights fires that burn hotter every turn, and leaves the enemy Exposed for everyone else."},
 	"runesmith": {"name": "Runesmith", "person": "Barnaby", "hp": 26, "color": Color(0.90, 0.60, 0.26),
 		"cards": ["rune_tap", "rune_tap", "overcharge", "temper"],
@@ -40,7 +40,7 @@ const MEMBERS := {
 	"sexton": {"name": "Gravedigger", "person": "Willow", "hp": 24, "color": Color(0.78, 0.47, 0.30),
 		"cards": ["dig", "dig", "shallow_grave", "last_rites"],
 		"traits": ["deep_roots", "night_shift", "sexton_hp"], "items": ["spade", "coffin_nail", "grave_lantern"],
-		"found": "A woman was tidying a graveyard. She set every stone straight, and read each one aloud.\n\n\"Somebody ought to,\" said Willow. She held out a hand to the princess, and then frowned, as if she had nearly remembered something. \"I dug a grave last spring, for somebody young. The note said fever. I have buried a lot of fevers, and that was not one of them.\"",
+		"found": "A woman was tidying a graveyard. She set every stone straight, and read each one aloud.\n\n\"Somebody ought to,\" said Willow. She looked hard at the princess. \"I buried you last spring,\" she said. \"One of the healers brought me the coffin, and told me not to open it. I have carried a lot of coffins. That one was empty.\"",
 		"style": "Unearth: she brings back cards you have discarded, and hits harder the fuller the discard pile is."},
 }
 

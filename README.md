@@ -1,7 +1,7 @@
 # The Hollowing (working title)
 
-An original party deckbuilding roguelike. A spell is keeping a whole kingdom
-too busy to grieve, until there is nobody left inside. Lead the few who still remember across three acts and take the lost princess home. Everyone in the party shares one deck, and
+An original party deckbuilding roguelike. A Queen has lost all hope,
+and her grief has spread to the whole kingdom. Lead the few who are still awake across three acts and take her lost daughter home. Everyone in the party shares one deck, and
 you can meet more heroes on the road and swap them in. After each fight, release the spirit you beat
 or bind it and keep one of its cards: that choice builds your deck and decides the ending.
 

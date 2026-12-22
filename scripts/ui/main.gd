@@ -183,7 +183,7 @@ func _fight(room: Dictionary) -> bool:
 	var choice := await _spirit_screen(room["id"], earned)
 	if choice == "release":
 		run.release_spirit()
-		await _card_reward("The spirit is free. Choose a card to remember it by.", run.card_choices())
+		await _card_reward("The light is on its way home. Choose a card.", run.card_choices())
 	else:
 		run.bind_spirit(room["id"], choice)
 	if room["type"] != "fight":
@@ -391,7 +391,7 @@ func _intro_page(page: Dictionary) -> void:
 	match page["art"]:
 		"PARTY": await _cast_page(page["text"])
 		"CHOICE": await _choice_page(page["text"], "Release or Bind", "Set out")
-		_: await _story(page["text"], Story.TITLE, page["art"])
+		_: await _story(page["text"], page["title"], page["art"])
 
 
 ## The heroes, standing in the valley one beside another, and who each of them is.
@@ -573,11 +573,11 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	options.add_child(release)
 	var glow := "She shines brighter: +1 Block when she helps." if (run.released + 1) % Princess.SPIRITS_PER_BLOCK == 0 and Princess.brightness(run.released) < Princess.BRIGHTEST \
 		else "She shines a little brighter."
-	release.add_child(Kit.choice("Release", "The light goes home to rest. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
+	release.add_child(Kit.choice("Release", "Give the light back, so that they can wake up when the grief ends. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
 		_choose("release"), 400, true, "release"))
 	var bind := Kit.vbox(6)
 	options.add_child(bind)
-	bind.add_child(Kit.painted("Or Bind it, and put it back to work as an Echo.\nAnybody can play an Echo, but the last fight will be harder.", 19, Kit.SUNNY))
+	bind.add_child(Kit.painted("Or Bind it: keep the light as an Echo, a card that anybody can play.\nThey stay Hollowed, and the last fight will be harder.", 19, Kit.SUNNY))
 	var echoes := Kit.hbox(16, true)
 	bind.add_child(echoes)
 	for id in foe["echoes"]:

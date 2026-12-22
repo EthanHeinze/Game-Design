@@ -1,53 +1,55 @@
 class_name Story
 extends RefCounted
 ## The campaign: why the party is fighting, who they meet, and how it can end. It is told like a fairy
-## tale: in the past tense, in whole sentences, and in words that are easy to say aloud.
-## The rule behind all of it: a person's light is their love, and grief is the same light once somebody has
-## gone. The spell puts it out by keeping people busy, until only the work is left. See docs/DESIGN_NOTES.md.
+## tale, in the past tense, but plainly: short sentences, one idea at a time, and the cause before the effect.
+## The chain behind all of it: a spell to save the princess goes wrong, the Queen loses hope, her grief
+## spreads to the kingdom, and people work until they are Hollowed. See docs/DESIGN_NOTES.md.
 ## Event options run the ops listed in RunState.apply_ops().
 
 const TITLE := "The Hollowing"
-const TAGLINE := "A kingdom has forgotten how to grieve.\nHelp its lost princess find the way home."
+const TAGLINE := "A Queen has lost all hope, and her kingdom with it.\nBring her daughter home."
 
-## Everything the player needs before the first fight: what the light is, what became of the kingdom, who
-## they are, where they are going and why. Who is to blame comes out later, an act at a time (ACTS, REVEAL_*).
+## Everything the player needs before the first fight: what happened, who they are, where they are going
+## and why. Each page says one thing. Which healer cast the spell comes out at the end (REVEAL_*).
 ## "PARTY" and "CHOICE" are pages of their own in main.gd: the heroes in a row, and what releasing and
 ## binding a spirit do.
 const INTRO := [
-	{"art": "people/queen", "place": "crown", "text": "Once upon a time, in the kingdom of Rosemere, everybody carried a small light. It was made of all the people they loved. When somebody died, the light they had lit in you did not go out. It burned instead, and that was called grief.\n\nThen one spring the Queen's only daughter fell ill, and died, and the whole kingdom burned with it."},
-	{"art": "people/scarecrow", "place": "fields", "text": "Not long after, a spell came creeping out of the castle. It knocked at every door in Rosemere, and it whispered: keep busy, and it won't hurt.\n\nSo people kept busy. They worked through supper, and then through the night, until their lights went out and there was nobody left inside. But their hands knew the work by heart, and their hands went on. People call them the Hollowed."},
-	{"art": "people/princess", "place": "crown", "text": "The dead live on in the lights of those who loved them, and now those lights were going out. The princess lost her name, and then her face, and then every song she had ever sung.\n\nBut there was one light that the spell never caught. It slipped away into the dark, and there it remembered the shape of her. All she knew was that she wanted to go home."},
-	{"art": "PARTY", "place": "camp", "text": "Only three people still remembered her: a knight who had put down his sword to weep, a thief who had never done a day's work, and a healer whose hands were never still. They promised to take her home."},
-	{"art": "people/colossus", "place": "fields", "text": "It was a long way. First came the empty fields, where the Stone Giant stood across the road. Then came the old library, where Hazel had left her book of spells. And at the end of it all was the castle.\n\nNobody had seen the Queen since the spring. But if anybody could end the spell, it was the Queen, and if anybody could reach her, it was her daughter."},
-	{"art": "CHOICE", "place": "fields", "text": "When one of the Hollowed falls, their light comes loose. You can let it rest, or you can put it back to work."},
+	{"title": "The Princess", "art": "people/princess", "place": "crown", "text": "Once upon a time, in the kingdom of Rosemere, Princess Marigold fell ill.\n\nHer mother, Queen Eleanor, sent for the best healers in the land. None of them could make her well, and every day she grew weaker."},
+	{"title": "The Spell", "art": "people/chained_tome", "place": "rite", "text": "Late one night, one of the healers cast a great spell to save her. It went wrong.\n\nIn the morning the princess's bed was empty. None of the healers would say who had cast the spell, and the Queen was told that her daughter was dead."},
+	{"title": "The Queen's Grief", "art": "people/queen", "place": "crown", "text": "The Queen lost all hope. She shut herself away in the castle, and grieved day and night.\n\nBut in Rosemere, the ruler and the kingdom share one heart. Whatever the Queen feels, everybody feels. So her grief spread to every house in the land."},
+	{"title": "The Hollowed", "art": "people/scarecrow", "place": "fields", "text": "It was more than people could bear. They worked, so that they would not have to feel it. They worked all day and all night, until they forgot their families, and then their own names.\n\nTheir bodies went on working, but nobody was awake inside. They were called the Hollowed."},
+	{"title": "The Lost Princess", "art": "people/princess", "place": "camp", "text": "But the spell had not failed completely. Marigold was alive.\n\nIt had turned her into light, and carried her far from home, and she could not remember who she was. The Queen did not know. Nobody did."},
+	{"art": "PARTY", "place": "camp", "text": "A year later, she met three people who had not been Hollowed. Bram had once been her guard, and he knew her at once. They promised to take her home."},
+	{"title": "The Way Home", "art": "people/colossus", "place": "fields", "text": "If the Queen saw that her daughter was alive, she would have hope again. And when her grief ended, everyone in Rosemere would wake up.\n\nThe way to the castle led through the empty fields and the old library. The Hollowed were on every road, and they would fight anyone who got in the way of their work."},
+	{"art": "CHOICE", "place": "fields", "text": "When you beat one of the Hollowed, you can free the light that is trapped inside. Give it back, or keep it and use its power."},
 ]
 ## Under everybody's feet on the "PARTY" page.
 const CAST := {
-	"warden": "He stood guard at her door, and wept there.",
-	"striker": "Robin's brother worked until he was Hollowed.",
-	"mender": "She wrote the spell, and hopes to undo it.",
-	"princess": "Nobody says her name, so she has lost it.",
+	"warden": "He was away from her door on the night of the spell.",
+	"striker": "Robin's brother is Hollowed, and Robin wants him back.",
+	"mender": "She was one of the princess's healers.",
+	"princess": "She cannot remember who she is.",
 }
 
 const ACTS := [
 	{"name": "The Empty Fields", "goal": "Take the princess home, past the Stone Giant.",
-		"after": "The Stone Giant came apart, one stone at a time, and four hundred small lights went up like sparks. In the quiet that followed, somebody laughed. It was the princess. She had remembered how.\n\n\"Soon,\" she said, trying the word. \"Somebody always used to say that to me.\"\n\nNobody knew who. Hazel had begun to pack the bags again, though they were packed already. \"The river has swallowed the old library,\" she said, \"and my book of spells with it. If there is a way to undo this, I will have written it down.\""},
-	{"name": "The Drowned Library", "goal": "Find the book, and learn to end the spell.",
-		"after": "They found the last page, written in Hazel's own secret shorthand. She read it through twice, and then she told them what it said.\n\n\"It was the Queen who asked. She never wanted to forget her daughter. But she was at her desk the night the princess died. She had kept on saying 'soon', and she only wanted the blame to stop. But love and grief and blame are all one light, and the spell put out the whole of it.\n\n\"It will end when she stops, and sits down, and lets it hurt. Nobody can do it for her.\"\n\n\"Then we bring her daughter home,\" said Bram, \"so that she can say goodbye.\"\n\nHazel folded the page up very small, and put it in her apron."},
-	{"name": "The Castle of Rosemere", "goal": "Bring the princess to her mother."},
+		"after": "The Stone Giant stopped at last, and the road was open. The princess laughed out loud. She had remembered how.\n\nThen her light flickered, and for a moment you could see right through her.\n\n\"The spell that saved her was never finished,\" said Hazel. \"She is fading. We must find out how it works, before it is too late. The healer's book is in the old library, on the bottom shelf.\"\n\nNobody thought to ask how she knew."},
+	{"name": "The Drowned Library", "goal": "Find the healer's book, before the princess fades.",
+		"after": "They found the book, and Hazel read the last page aloud.\n\n\"The spell only did half its work,\" she said. \"It saved her light, but it lost her memories. Each time she remembers something, a little more of her comes back.\"\n\n\"Then she needs her mother,\" said Bram, \"and her mother needs her.\"\n\nHazel read the page again, to herself this time. Then she folded it up very small, and put it in her apron."},
+	{"name": "The Castle of Rosemere", "goal": "Show the Queen that her daughter is alive."},
 ]
 
 ## Said by every campfire, by how much the princess has remembered.
 const CAMPFIRE := [
-	"Nobody did any work that evening, and the light in the princess's hand burned warmer.\n\"Somebody is waiting for me,\" she said. \"I wish I knew who.\"",
-	"The princess laughed at the sparks, and then she was quiet.\n\"There was a desk,\" she said. \"I used to sit under it, and wait for her to finish.\"",
-	"The princess hummed her mother's lullaby.\n\"She never got to the end,\" she said. \"Somebody always came to the door with a letter.\"",
+	"The princess held her light up to the fire.\n\"Somebody is waiting for me,\" she said. \"I wish I knew who.\"",
+	"\"I was ill,\" said the princess. \"My mother sat beside me, and held my hand.\nI want to tell her that I am all right.\"",
+	"The princess hummed her mother's lullaby.\n\"There was somebody else there that night,\" she said. \"She was crying. She said she was sorry.\"",
 ]
 ## What everybody knows by now, for a player who has been away. Shown with the party, one for each act.
 const SO_FAR := [
-	"The spell keeps people too busy to grieve, until there is nobody left inside. You are taking the lost princess home to the castle, and the Stone Giant is in the way.",
-	"The princess remembers somebody saying \"soon\". Hazel wrote the spell, and the way to end it is in her book, somewhere in the drowned library.",
-	"The Queen was at her desk when her daughter died, and asked for the blame to be taken away. The spell took everything. It ends when she lets it hurt, so you are bringing the princess to say goodbye.",
+	"A spell to save Princess Marigold went wrong, and the Queen believes that she is dead. The Queen's grief has Hollowed the kingdom. Take Marigold home, so that her mother can hope again and everyone can wake.",
+	"Marigold is alive, but the spell that saved her was never finished, and she is fading. The healer's book in the library says how it works. Nobody knows which healer wrote it.",
+	"Every memory brings Marigold back a little more. Show the Queen that her daughter is alive, and her grief will end, and the kingdom will wake.",
 ]
 const PEDLAR := "\"I write down who I am every night,\" said the pedlar, \"so don't you try to cheat me.\""
 
@@ -61,40 +63,41 @@ const MEETING_PART := {"label": "Share supper and say goodbye", "hint": "Everyon
 const MEETING_FULL := "Only four can fight at once, and the rest look after the camp. Who will wait there for now? They keep their cards with them, and you can change your mind at any campfire."
 
 # ------------------------------------------------------------------ the twist
-# Hazel didn't just write the spell: she cast it, and not for the Queen. Marigold died in her care.
-# Clues on the way: the page nobody else can read, the princess, who won't sit beside her,
-# LAST_PAGE_TEXT, and the Sickroom.
+# Hazel is the healer who cast the spell. She hid that it had gone wrong, and told the Queen that Marigold
+# was dead. Now she means to finish it, with the light of everyone who is Hollowed.
+# Clues on the way: she knows where the book is, the page she reads twice, the princess, who won't sit
+# beside her, LAST_PAGE_TEXT, Willow's empty coffin, and the Sickroom.
 # {who} is the recruit the party didn't pick in act 2. See RunState.stand_in().
 
 const LAST_PAGE_TITLE := "The Page She Read Twice"
-const LAST_PAGE_TEXT := "That night, Robin spoke in a whisper. \"Hazel read that page twice, but she only told us about it once. The princess never sits beside her. And haven't you noticed? Her hands never stop. Who else do we know like that?\"\n\nAcross the fire sat {who}, who had been left behind on the library steps, and had walked the long way round to find you. But there were only four places in the party."
+const LAST_PAGE_TEXT := "That night, Robin spoke in a whisper. \"Hazel knew where to find that book. She read the last page twice, and only told us about it once. And the princess will not sit beside her. What is she hiding?\"\n\nAcross the fire sat {who}, who had been left behind on the library steps, and had walked the long way round to find you. But there were only four places in the party."
 const LAST_PAGE_LEAVE_CAMP := "Hazel goes for good, and takes her cards. {who} waits at your camp with 4 cards and as many traits and items as Hazel had."
 const LAST_PAGE_KEEP := {"label": "Trust Hazel", "hint": "Your party and deck stay as they are.",
-	"result": "\"She wrote the spell,\" said Bram. \"She ought to be there when it ends.\"\n\nHazel had heard every word. She only smiled, and went on mending the hole in your sleeve, long after it was mended."}
+	"result": "\"She has looked after us all this way,\" said Bram. \"She wants to see the princess safe as much as we do.\"\n\nHazel had heard every word. \"More than you know,\" she said."}
 const LAST_PAGE_LEAVE := {"label": "Leave Hazel by the river", "hint": "Hazel goes, and her cards leave your deck. {who} joins with 4 cards and as many traits and items as Hazel had.",
-	"result": "She did not argue. That was the part you could not stop thinking about.\n\n\"Then you had better take these,\" she said, and gave you her second-best bandages. When you looked back from the top of the hill, there was nobody by the river at all."}
+	"result": "She did not argue. \"Then you had better take these,\" she said, and gave you her second-best bandages.\n\nWhen you looked back from the top of the hill, she was gone. She had not taken the road home. She had taken the road to the castle."}
 
-const REVEAL_QUEEN := "The Queen fell to her knees. The princess ran to her, and for the first time in a year Eleanor's eyes were clear.\n\n\"Marigold,\" she said. \"Oh, my Marigold.\" And the princess remembered that it was hers.\n\n\"I said soon,\" said the Queen. \"I only wanted to stop hearing myself say it. I never wanted to lose a day of you. When the spell reached for my light, I opened the window and let the light go free, and it went and found you. I have been holding the spell shut with both hands ever since.\"\n\nA violet light rolled out of her fingers, and away across the floor."
-const REVEAL_KEPT := "It came to rest against Hazel's shoe. She picked it up as though she had only dropped it.\n\n\"Thank you,\" she said to you. \"I could never have taken it from her on my own.\"\n\nAnd Marigold took her mother's hand, and stepped back."
-const REVEAL_LEFT := "It came to rest against somebody's shoe. Hazel picked it up as though she had only dropped it.\n\n\"You were right to leave me by the river,\" she said. \"It made no difference. I only needed somebody to take this from her.\"\n\nAnd Marigold took her mother's hand, and stepped back."
-const REVEAL_WHY := "\"The princess was in my care,\" said Hazel. \"Bram had gone to fetch a blanket, and I was the one in the chair. I gave her the wrong medicine.\n\n\"The Queen thought she had died of waiting, and I let her think it. She asked me to take the blame away, and I made the spell big enough to take mine too. Keep busy, and it won't hurt. I have not sat down for a year, and I still remember that night.\"\n\nThe violet light climbed up her staff.\n\n\"But the light in her hand is the last that knows her. Put it out, and it never happened, and nobody need ever be sad again. Give me the princess, and then I can rest.\""
-const REVEAL_TEAM_KEPT := "She had been one of you. She was not any more.\n\nBut boots came hammering up the stairs, for {who} had never stopped following you, and everything Hazel had taught you was still yours. Then Marigold let go of her mother's hand and stood beside you, and she shone so brightly that it hurt to look."
+const REVEAL_QUEEN := "The Queen fell to her knees. The princess knelt down beside her, and began to sing. It was the lullaby that her mother had made up for her, and nobody else in the world knew the words.\n\n\"Marigold,\" said the Queen. \"You are alive.\"\n\n\"Marigold,\" said the princess. \"Yes. That is my name.\"\n\nThen the Queen let go of her grief. It rolled out of her hands, a ball of violet light, and away across the floor."
+const REVEAL_KEPT := "It came to rest against Hazel's shoe, and she picked it up.\n\n\"Thank you,\" she said to you. \"I could never have taken it from her on my own.\"\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
+const REVEAL_LEFT := "It came to rest against somebody's shoe. Hazel had followed you, and she picked it up.\n\n\"You were right to leave me by the river,\" she said. \"But I needed somebody to take this from her.\"\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
+const REVEAL_WHY := "\"I cast the spell,\" said Hazel. \"It went wrong, and I could not find you. I was ashamed. So I told the Queen that you were dead, and I let her give up hope. All of this came from that.\n\n\"But I can still finish it. The spell only needs more light, and the light of everyone who is Hollowed is caught in here. If I burn it all, Marigold will live.\"\n\n\"And what about them?\" said Bram.\n\n\"They will never wake,\" said Hazel. \"But I will have saved her. Give me the princess.\""
+const REVEAL_TEAM_KEPT := "\"No,\" said Marigold. \"Not like that.\" She let go of her mother's hand and stood beside you, shining.\n\nHazel was not one of you any more. But {who} had followed you all the way, and came running up the stairs to take her place. And you still knew everything that Hazel had taught you."
 const REVEAL_TEAM_KEPT_RULES := "{who} joins with 4 upgraded cards and as many traits and items as Hazel had. Hazel's cards stay in your deck as Lessons, which nobody has to be standing to play. Everyone is fully healed, and Marigold's help now gives Strength too."
-const REVEAL_TEAM_LEFT := "\"I knew it,\" said Robin, and did not sound at all pleased.\n\nThere were four of you, and only one of her. Then Marigold let go of her mother's hand and stood beside you, and she shone so brightly that it hurt to look."
+const REVEAL_TEAM_LEFT := "\"No,\" said Marigold. \"Not like that.\" She let go of her mother's hand and stood beside you, shining.\n\n\"I knew it,\" said Robin, and did not sound at all pleased."
 const REVEAL_TEAM_LEFT_RULES := "Everyone is fully healed, and Marigold's help now gives Strength too."
 
 const EVENTS := {
 	# ------------------------------------------------ Act 1
 	"set_table": {"act": 0, "name": "The Supper Table",
-		"text": "A family of four sat at supper in their working aprons. All of them were Hollowed. They lifted empty spoons to their mouths and put them down again, as if that were a job too. Somehow, the stew on the stove was still warm.",
+		"text": "A family of four sat at supper in their working aprons. All of them were Hollowed. They lifted empty spoons to their mouths and put them down again, over and over. On the stove behind them, a pot of stew was still warm.",
 		"options": [
 			{"label": "Eat with them", "hint": "Everyone heals 8.", "ops": [["heal_all", 8]],
 				"result": "You pulled up some stools, and Hazel asked them all about their day. Nobody answered. But for a moment, the spoons went more slowly."},
 			{"label": "Search the house", "hint": "Gain 45 silver. Add a Forgotten to your deck.", "ops": [["silver", 45], ["card", "forgotten"]],
-				"result": "There was silver under a loose floorboard. Somebody had been saving it for something. You used to know the sort of thing that people save for."},
+				"result": "There was silver under a loose floorboard, in a jar marked: for the wedding. You took it, and tried to forget the jar."},
 		]},
 	"familiar_hood": {"act": 0, "name": "The Boy at the Well",
-		"text": "Robin stopped short. Beside the well stood a boy in a red hood. He drew up the bucket, tipped it out, and drew it up again. The grass all round him had drowned.\n\n\"That's my brother,\" said Robin. \"That's Wren. He only wanted something to do.\"",
+		"text": "Robin stopped short. Beside the well stood a boy in a red hood. He drew up the bucket, tipped it out, and drew it up again. The grass all round him had drowned.\n\n\"That's my brother,\" said Robin. \"That's Wren. He started working on the day the bells rang for the princess, and he never stopped.\"",
 		"options": [
 			{"label": "Let Robin talk to him", "hint": "Robin loses 6 HP and learns Follow Through+.", "ops": [["hurt", "striker", 6], ["card_up", "follow_through"]],
 				"result": "Robin talked until it was dark, and Wren never once turned round. But when Robin gave up and threw a punch at him, he caught it, just as he used to when they were small."},
@@ -102,31 +105,31 @@ const EVENTS := {
 				"result": "\"We will come back for him,\" said Bram, \"when this is over.\" Robin sharpened every blade you owned that night, and did not say a word."},
 		]},
 	"remembering_child": {"act": 0, "name": "The Girl Who Painted Names",
-		"text": "A girl was painting names on the side of a barn. She had already filled one wall.\n\n\"If I stop, they go away,\" she said. She looked at the princess for a long time. \"I can't think of hers. Have you got any others?\"",
+		"text": "A girl was painting names on the side of a barn. She had already filled one wall.\n\n\"If I paint them, people can find them again when they wake up,\" she said. \"Have you got any more?\"",
 		"options": [
 			{"label": "Give her one of yours", "hint": "Remove a card from your deck.", "ops": [["pick_remove"]],
-				"result": "She painted it carefully, near the top, where the rain would not reach. You felt lighter afterwards, and you tried not to wonder why."},
+				"result": "She painted it carefully, near the top, where the rain would not reach. You had one thing less to carry, and you felt lighter for it."},
 			{"label": "Give her silver for paint", "hint": "Pay 25 silver. Everyone gains 3 max HP.", "needs_silver": 25, "ops": [["silver", -25], ["max_hp_all", 3]],
-				"result": "She bought blue. By morning your own names were up on the wall, and beside them she had left a space, just big enough for one more."},
+				"result": "She bought blue. By morning your own names were up on the wall, and beside them, in the biggest letters of all: Marigold.\n\nThe princess read it twice. \"It is pretty,\" she said. \"I wish I could remember it.\""},
 		]},
 	# ------------------------------------------------ Act 2
-	"margin_notes": {"act": 1, "name": "Hazel's Notebooks",
-		"text": "On a low shelf lay Hazel's old notebooks, full of the spell. The neater the handwriting became, the worse the ideas were. On the last page it said: keep their hands busy, and their hearts will be quiet.\n\n\"I was so proud of it,\" said Hazel.",
+	"margin_notes": {"act": 1, "name": "The Healer's Notebooks",
+		"text": "On a low shelf lay the notebooks of the healer who cast the spell. There was no name in them. On every page she had tried another way to save the princess, and crossed it out.\n\nOn the last page it said: I will not lose her. I do not care what it costs.\n\nHazel read it over your shoulder, and said nothing.",
 		"options": [
 			{"label": "Read them together", "hint": "Hazel learns Circle of Care+.", "ops": [["card_up", "circle_of_care"]],
-				"result": "Underneath all that cleverness was a girl who had only wanted people to stop hurting. You kept that part, and left the rest."},
+				"result": "There was good medicine in there, as well as the spell. Hazel hardly had to look at the page. She seemed to know it by heart."},
 			{"label": "Take a page", "hint": "Gain the Echo Forbidden Page. Counts as binding a spirit.", "ops": [["card", "echo_chained_tome"], ["bound", 1]],
-				"result": "Hazel tore the page out herself. \"Don't thank me for this one,\" she said."},
+				"result": "The page hummed in your hand. It was a strong spell, and it did not care who it hurt."},
 			{"label": "Burn them", "hint": "Remove a card from your deck.", "ops": [["pick_remove"]],
-				"result": "They burned green, and then violet, and then like any other paper."},
+				"result": "They burned violet, and then like any other paper. Hazel watched until there was nothing left."},
 		]},
 	"letter_k": {"act": 1, "name": "The Drawers of Names",
-		"text": "There were drawers from the floor to the ceiling, with a card for everyone in Rosemere. Most of the cards were blank, and others faded as you watched. One drawer had a little crown on it, and it was empty.",
+		"text": "There were drawers from the floor to the ceiling, with a card for everyone in Rosemere. When somebody was Hollowed and forgot their name, it faded from their card. Most of the cards were blank already.",
 		"options": [
 			{"label": "Copy out as many as you can", "hint": "Everyone loses 4 HP. Counts as releasing 2 spirits.", "ops": [["hurt_all", 4], ["released", 2]],
-				"result": "You wrote until your fingers ached. You would never meet any of these people, but you said every one of their names out loud."},
+				"result": "You wrote until your fingers ached. When these people woke up, there would be somebody who could tell them their names."},
 			{"label": "Look for your own", "hint": "One party member learns a trait.", "ops": [["trait"]],
-				"result": "Your own cards were still full. Somebody had written on them not long ago, in handwriting that nobody knew. It said: still going."},
+				"result": "Your own names were still there, as dark as the day they were written. It was good to see them."},
 		]},
 	"drowned_reader": {"act": 1, "name": "The Drowned Reader",
 		"text": "Deep under the water, a woman sat at a desk and turned the pages of a book. She looked up, and held it out to you.",
@@ -138,7 +141,7 @@ const EVENTS := {
 		]},
 	# ------------------------------------------------ Act 3
 	"brams_post": {"act": 2, "name": "Bram's Door",
-		"text": "At the end of the passage was a plain door, and beside it a worn patch of floor where a guard would stand.\n\n\"She was cold,\" said Bram. \"I went to fetch her a blanket. I was only gone two minutes. After that I sat down here and wept for a month. I suppose it saved me.\" The princess slipped her hand into his.",
+		"text": "At the end of the passage was a plain door, and beside it a worn patch of floor where a guard would stand.\n\n\"This was my post,\" said Bram. \"That night she was cold, and I went to fetch her a blanket. I was only gone two minutes. When I came back, there was a light under the door, and then she was gone.\"\n\nThe princess slipped her hand into his.",
 		"options": [
 			{"label": "Stand watch with him", "hint": "Bram gains 10 max HP and heals fully.", "ops": [["max_hp", "warden", 10], ["heal", "warden", 999]],
 				"result": "Nobody told him it was not his fault. You stood there with him, all of you, until the candle burned out."},
@@ -146,23 +149,23 @@ const EVENTS := {
 				"result": "The door did not survive. Afterwards Bram laughed, for the first time since the fields, but it was not a happy sound."},
 		]},
 	"princess_room": {"act": 2, "name": "The Princess's Room",
-		"text": "There was an old rocking horse, and a row of pencil marks climbing the door frame, one for every birthday. The Queen had walled the room up, so that the spell could not get in.\n\nThe princess went straight to the bed, and picked up a cloth rabbit with one flat ear. She did not know why she was crying.",
+		"text": "There was an old rocking horse, and a row of pencil marks climbing the door frame, one for every birthday. Nobody had moved a thing since she was lost.\n\nThe princess went straight to the bed, and picked up a cloth rabbit with one flat ear. She did not know why she was crying.",
 		"options": [
 			{"label": "Take the rabbit to the Queen", "hint": "The Queen starts her fight with 25 less HP.", "ops": [["queen_hp", -25]],
-				"result": "Robin carried it inside their coat, as if it might catch cold. The princess held on to one of its paws the whole way."},
+				"result": "If anything could make the Queen believe you, it was this. The princess carried it in her arms the whole way."},
 			{"label": "Leave it, and take the jewels", "hint": "Gain 90 silver.", "ops": [["silver", 90]],
-				"result": "Nobody would miss them, you said to yourselves. It was a long time before the princess came out of the room."},
+				"result": "You would need the money more than an empty room did. The princess put the rabbit back on the pillow, and followed you out."},
 		]},
 	"sickroom": {"act": 2, "name": "The Sickroom",
-		"text": "There was a narrow bed, a hard chair, and a row of brown bottles in a perfectly straight line. On the table were nine notes from the Queen, one for each day, and every one of them said: soon.\n\nThe chart on the wall was written in a neat, kind hand that you had seen before. The last night had been cut out of it with something very sharp. The princess would not come in.",
+		"text": "There was a narrow bed, a hard chair, and a row of brown bottles in a perfectly straight line. This was where the healers had looked after the princess.\n\nOne of them had kept a chart on the wall, in small, neat handwriting. The last night had been cut out of it. The princess would not come in.",
 		"options": [
 			{"label": "Take the medicines", "hint": "Everyone heals 14.", "ops": [["heal_all", 14]],
-				"result": "Every bottle was marked with how much to give. On one of them the number had been scratched out, and written again, and scratched out."},
+				"result": "Every bottle had a label in the same small, neat handwriting. So did the bandages in your own bag. They were Hazel's."},
 			{"label": "Study the chart", "hint": "Upgrade a card of your choice.", "ops": [["pick_upgrade"]],
-				"result": "Somebody had sat in that chair for nine days, and written down every breath. You learned a great deal from it, but you did not learn who."},
+				"result": "Somebody had sat in that chair for nine days and nights without sleep, trying to save her. You learned a great deal from it, but there was no name."},
 		]},
 	"empty_court": {"act": 2, "name": "The Silent Ball",
-		"text": "A hundred Hollowed courtiers were dancing, though there was no music. Dancing was their work, and nobody had told them the ball was over. Each of them had a faint glow in their chest, just where you could reach it.",
+		"text": "A hundred Hollowed courtiers were dancing, though there was no music. They had not stopped for a year. Each of them had a faint light in their chest, just where you could reach it.",
 		"options": [
 			{"label": "Reach in", "hint": "Gain the Echoes Cruel Joke and Empty Armour. Counts as binding 2 spirits.", "ops": [["card", "echo_mirror_jester"], ["card", "echo_court_knight"], ["bound", 2]],
 				"result": "Two of the dancers stopped. The other ninety-eight stepped neatly round them."},
@@ -173,17 +176,17 @@ const EVENTS := {
 
 const ENDINGS := {
 	"dawn": {"name": "The Long Morning", "place": "dawn",
-		"text": "The staff went dark. Hazel sat down on the steps of the throne, a small old woman in an apron, and for once her hands were still. Behind you the hall was full, for every light you had set free had come to stand there, as faint as breath on a window.\n\nOne by one they said their names. Hazel was the last to speak. \"Marigold,\" she said, and at last she let it hurt.\n\n\"Will you sing to me?\" said Marigold. And the Queen did not say soon. She sang the lullaby through to the end. Then Marigold kissed her, and opened her hand, and her light broke softly into a thousand lights that all knew the way home.\n\nAll over Rosemere, people put down their rakes and their buckets and their pens. They sat down in the road, and wept, and knew who they were.",
-		"tail": "It hurt, as it was meant to. And they carried her with them ever after."},
+		"text": "Hazel dropped her staff, and sat down on the steps of the throne. \"I only wanted to save her,\" she said.\n\nThen the hall began to fill with light. Everyone you had set free had come to help. Hazel had wanted to take their light, but they each gave a little of their own, and it was enough. The spell was finished at last.\n\nMarigold looked down at her hands. They were warm, and you could not see through them. Her mother held on to them, and laughed, and cried, and would not let go.\n\nAll over Rosemere, people put down their rakes and their buckets and their pens. They remembered their names, and they went home. At the well, a boy in a red hood looked up and said, \"Robin?\"",
+		"tail": "The princess was home, and the kingdom was awake."},
 	"road": {"name": "The Road Home", "place": "dawn",
-		"text": "The staff went dark, and Hazel lay down like somebody who had finally been allowed to sleep. The Queen tucked her own cloak around her, and nobody knew what to say.\n\nThe spell broke badly. Some people put down their work and knew themselves, and some came back in pieces, and some were only a warm chair and an open door. The Queen sat on the floor with Marigold in her arms, and would not be called away, until it was time to say goodnight.\n\nYou still carried the lights you had bound, and they were still working. All the way home you tried to find out who they had been, so that you could tell them to stop.",
-		"tail": "You found most of their names. Set more spirits free to find another ending."},
+		"text": "Hazel dropped her staff, and the violet light went out. The Queen had her hope back, and her grief was over.\n\nAll over Rosemere, people began to wake. But not everyone did. You had kept some of their lights for yourselves, and those people went on working.\n\nThere was not enough light to finish the spell. Marigold was home, and she knew her name, but she was still only a light in the shape of a girl. \"I am here,\" she told her mother. \"That is enough for now.\"\n\nSo you set out again, to give back every light that you had taken.",
+		"tail": "The princess was home, but some of the kingdom still slept. Release more spirits to find another ending."},
 	"crown": {"name": "The New Crown", "place": "rite",
-		"text": "Hazel looked at everything you were carrying: all those lights, pressed small and put to work.\n\n\"Oh,\" she said, almost kindly. \"You too.\"\n\nWhen she fell, the violet light had to go somewhere, and it knew you already. It was quiet after that, and nothing hurt. There was such a lot to do. A girl with a light in her hand was pulling at your sleeve and saying a name, over and over, but you could not think whose it was.\n\nYour hands already knew the work.",
-		"tail": "You won. Bind fewer spirits to find another ending."},
+		"text": "Hazel looked at all the lights that you had taken and kept.\n\n\"You did what I did,\" she said. \"You used them, because you thought you had a good reason.\"\n\nWhen she fell, the violet light came to you, because you were the strongest one left. It was heavy, and it was full of grief. You found that if you kept busy, you did not have to feel it.\n\nA girl made of light was pulling at your sleeve, and asking you to stop. You could not think who she was.",
+		"tail": "You won, but the kingdom never woke. Bind fewer spirits to find another ending."},
 }
 
-const DEFEAT := "The last of you knelt down in the road. It did not hurt. After a while you began to pick up the stones, and to put them in order, from the smallest to the largest.\n\nThe princess waited beside you until morning. Then she went on alone, to look for somebody else who remembered."
+const DEFEAT := "You could not go any further. The grief caught up with you there on the road, and it was too heavy to carry. So you began to pick up stones, and to put them in a row, because it was easier than feeling it.\n\nThe princess waited beside you until morning. Then she went on alone, to look for somebody else who could take her home."
 
 
 static func event_ids(act: int) -> Array[String]:
@@ -197,6 +200,6 @@ static func event_ids(act: int) -> Array[String]:
 ## Picture shown beside each event.
 const EVENT_ART := {
 	"set_table": "icons/fire_camp", "familiar_hood": "people/striker", "remembering_child": "icons/scroll",
-	"margin_notes": "people/mender", "letter_k": "icons/cards", "drowned_reader": "icons/eye",
+	"margin_notes": "icons/scroll", "letter_k": "icons/cards", "drowned_reader": "icons/eye",
 	"brams_post": "people/warden", "princess_room": "people/princess", "sickroom": "icons/heart", "empty_court": "people/mirror_jester",
 }

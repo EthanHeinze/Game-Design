@@ -51,7 +51,7 @@ func setup(binds: bool) -> SpiritDiagram:
 	_spirit.face_other_way()
 	_stage.add_child(_spirit)
 
-	var gains := [["cards", "Keep 1 of 3 Echoes. Anybody can play an Echo."], ["flame", "The spell grows stronger, and so does the last fight."]] if binds else \
+	var gains := [["cards", "Keep 1 of 3 Echoes. Anybody can play an Echo."], ["flame", "They stay Hollowed, and the last fight is harder."]] if binds else \
 		[["heart", "Everyone heals %d, and you choose a card for one of your heroes." % RunState.RELEASE_HEAL], ["star", "The princess shines brighter, and the last fight is easier."]]
 	for g in gains:
 		var row := Kit.hbox(10)

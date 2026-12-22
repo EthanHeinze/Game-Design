@@ -50,6 +50,19 @@ static func score(c: CombatState, card: CardDef) -> float:
 			"damage": s += _hit(c, owner, n) * int(e.get("times", 1))
 			"damage_from_block": s += _hit(c, owner, owner.block)
 			"damage_from_burn": s += _hit(c, owner, c.enemy.burn + n)
+			"damage_chorus": s += _hit(c, owner, n * _singers(c, owner))
+			"damage_from_riposte": s += _hit(c, owner, owner.riposte + n)
+			"damage_from_discard": s += _hit(c, owner, c.discard_pile.size() + n)
+			"companion_strike": s += (owner.companion + n) * int(e.get("times", 1)) * (1.5 if c.enemy.exposed > 0 else 1.0)
+			"companion": s += n * 4.0
+			"riposte":
+				var act := c.intent_attack()
+				if not act.is_empty() and (act["target"] == "all" or c.threatened_member() == owner or owner.taunting or card.effects[0]["type"] == "taunt"):
+					s += n * int(act.get("times", 1))
+			"unearth": s += mini(int(n), c.discard_pile.size()) * 3.0
+			"block_chorus":
+				for u in c.living_party():
+					s += minf(n * _singers(c, owner), incoming(c, u)) * 1.15
 			"block":
 				match e.get("target", "self"):
 					"all":
@@ -76,19 +89,26 @@ static func score(c: CombatState, card: CardDef) -> float:
 	return s / (card.cost + 0.5)
 
 
+static func _singers(c: CombatState, owner: Unit) -> int:
+	return c.chorus() + int(not c.singers.has(owner.id))
+
+
 static func _hit(c: CombatState, owner: Unit, n: float) -> float:
 	var dmg := float(owner.attack_value(int(n), c.enemy)) if owner else n
 	return dmg + (12.0 if dmg >= c.enemy.hp + c.enemy.block else 0.0)
 
 
 ## Plays a whole campaign. `bind_all` picks which way every spirit goes, `keep_odile` whether she
-## stays in the party for act 3.
+## stays in the party for act 3. `wanderers` is "none" to turn everyone away, "mixed" to take them
+## along and fight with about half, or a hero's id to meet that one first and always use them.
 ## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights"}.
-static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dictionary:
+static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wanderers := "mixed") -> Dictionary:
 	var run := RunState.new_run(seed_value)
 	var fight_seed := seed_value * 100
 	var turns := 0
 	var fights := 0
+	if PartyLibrary.WANDERERS.has(wanderers):
+		run.met = PartyLibrary.WANDERERS.filter(func(id): return id != wanderers)
 	while true:
 		var lanes := run.open_lanes()
 		var room := run.enter(best_lane(run, lanes))
@@ -111,6 +131,8 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dic
 				if not result["won"] or room["id"] == "odile":
 					return result
 				run.finish_fight(c, room["type"])
+				if run.finds_item(room["type"]) and not run.item_choices().is_empty():
+					run.gain_item(run.item_choices()[0])
 				if bind_all:
 					run.bind_spirit(room["id"])
 				else:
@@ -121,7 +143,10 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dic
 				if room["type"] == "boss":
 					run.next_act()
 					if run.act == 1:
-						run.recruit(run.recruits_available()[seed_value % 2])
+						var newcomer: String = run.recruits_available()[seed_value % 2]
+						run.recruit(newcomer)
+						if run.member(newcomer).is_empty() and wanderers == "mixed" and seed_value % 4 < 2:
+							swap_in(run, newcomer, seed_value)
 					elif not keep_odile:
 						run.leave_traitor()
 			"rest":
@@ -130,6 +155,9 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dic
 				else:
 					upgrade_something(run)
 			"shop":
+				if run.silver >= RunState.PRICE_ITEM and not run.item_choices().is_empty():
+					run.silver -= RunState.PRICE_ITEM
+					run.gain_item(run.item_choices()[0])
 				for item in run.make_shop():
 					if run.silver >= item["price"]:
 						run.silver -= item["price"]
@@ -145,7 +173,18 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true) -> Dic
 							"rare_reward": take_card(run, run.card_choices(true))
 							"trait": run.learn_trait(run.trait_choices()[0])
 					break
+		var who := run.meeting_due()
+		if who != "" and wanderers != "none":
+			run.recruit_wanderer(who)
+			if run.member(who).is_empty() and (wanderers == who or seed_value % 2 == 0):
+				swap_in(run, who, seed_value)
 	return {}
+
+
+## Puts someone from camp in the party, in place of anyone but Odile.
+static func swap_in(run: RunState, id: String, seed_value: int) -> void:
+	var others := run.member_ids().filter(func(m): return m != RunState.TRAITOR)
+	run.swap(others[seed_value % others.size()], id)
 
 
 static func best_lane(run: RunState, lanes: Array) -> int:
@@ -181,6 +220,11 @@ static func take_card(run: RunState, choices: Array) -> void:
 			if not e.get("relay", false):
 				var n := float(e.get("amount", 5))
 				match e["type"]:
+					"damage_chorus", "block_chorus": value += n * 3.0
+					"damage_from_riposte", "damage_from_discard": value += n + 5.0
+					"companion_strike": value += (n + 3.0) * int(e.get("times", 1))
+					"companion", "unearth": value += n * 4.0
+					"riposte": value += n
 					"damage": value += n * int(e.get("times", 1))
 					"block", "heal": value += n * (2.0 if e.get("target") == "all" else 1.0)
 					"burn": value += n * 1.8

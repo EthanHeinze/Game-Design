@@ -8,6 +8,8 @@ extends Control
 signal units_changed(units: Dictionary)
 ## The foe has started this move.
 signal foe_moving(move: String)
+## `holder`'s item has just gone off.
+signal item_used(holder: String, item: String)
 ## Everything queued before the matching sync() call has been shown.
 signal synced(what: String)
 signal drained
@@ -22,6 +24,10 @@ const HERO_STYLE := {
 	"mender": {"move": "hop", "fx": ["impact_rune"], "time": 0.24},
 	"hexer": {"move": "cast", "fx": ["fire"], "bolt": "bolt_fire"},
 	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.26, "heavy": true},
+	"bard": {"move": "cast", "fx": ["sparkle", "impact_arcane"], "bolt": "bolt_light"},
+	"duelist": {"move": "dash", "fx": ["slash_up", "slash"], "time": 0.10, "trail": true},
+	"keeper": {"move": "cast", "fx": ["claw"]},
+	"sexton": {"move": "dash", "fx": ["impact"], "time": 0.20, "heavy": true},
 	"echo": {"move": "echo", "fx": ["impact_arcane"]},
 	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.24}, # done by whoever is standing
 }
@@ -44,7 +50,7 @@ const FOE_STYLE := {
 const EFFECT_FX := {
 	"block": "shield", "heal": "heal", "strength": "buff", "taunt": "buff", "expose": "debuff",
 	"weaken": "debuff", "forget": "debuff", "burn": "fire", "cleanse": "sparkle", "revive": "sparkle",
-	"draw": "sparkle", "energy": "sparkle",
+	"draw": "sparkle", "energy": "sparkle", "unearth": "sparkle", "riposte": "shield", "companion": "buff",
 }
 
 ## What each effect strip sounds like. Debris is left out: it always comes with a hit.
@@ -109,6 +115,8 @@ func _run() -> void:
 			"intent": await _on_intent(e)
 			"hit": await _on_hit(e)
 			"thorns": await _on_thorns(e)
+			"bite": await _on_bite(e)
+			"item": await _on_item(e)
 			"burned": await _on_burned(e)
 			"effect": await _on_effect(e)
 			"rage": await _on_rage(e)
@@ -229,7 +237,7 @@ func _foe_takes(lost: int, blocked: int) -> void:
 		foe.recoil(26.0 if big else 12.0)
 		if big:
 			Sfx.play_varied("fx_heavy")
-		_number("-%d" % lost, foe, Kit.GOLD, 54 if big else 41)
+		_number("-%d" % lost, foe, Kit.GOLD, 62 if big else 50)
 		if FOE_STYLE[foe_id].has("debris"):
 			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10), false, false)
 	if big:
@@ -250,9 +258,40 @@ func _on_burned(e: Dictionary) -> void:
 
 func _on_thorns(e: Dictionary) -> void:
 	_burst("impact_rune", foe.body_center() + Vector2(-60, 0))
-	_number("-%d" % e["lost"], foe, Kit.GOLD, 32)
+	_number("-%d" % e["lost"], foe, Kit.GOLD, 42)
 	_land(e)
 	await _wait(0.08)
+
+
+## Biscuit goes in on her own; the Keeper only points.
+func _on_bite(e: Dictionary) -> void:
+	var keeper: Actor = heroes[e["holder"]]
+	if _attacker != keeper:
+		await _send_home()
+	_style = HERO_STYLE["keeper"]
+	_attacker = keeper
+	keeper.set_pose("strike")
+	keeper.travel(Vector2(18, 0), _beat(0.08))
+	Sfx.play_varied("dash")
+	await _wait(0.1)
+	_burst("claw", foe.body_center() + Vector2(randf_range(-26, 14), randf_range(0, 40)))
+	_land(e)
+	await _foe_takes(e["lost"], e["blocked"])
+	keeper.set_pose("windup")
+	keeper.travel(Vector2.ZERO, _beat(0.08))
+	await _wait(0.06)
+
+
+func _on_item(e: Dictionary) -> void:
+	var holder: Actor = heroes[e["holder"]]
+	item_used.emit(e["holder"], e["item"])
+	_number(ItemLibrary.ITEMS[e["item"]]["name"], holder, Kit.GOLD, 24, 1.1, 34.0)
+	Sfx.play_varied("fx_sparkle")
+	if _attacker == null: # nobody is mid-swing, so any blow is the holder's own
+		_attacker = holder
+		_style = HERO_STYLE[e["holder"]]
+		_swing = 0
+	await _wait(0.12)
 
 
 # ------------------------------------------------------------------ the foe acts
@@ -328,7 +367,7 @@ func _hero_takes(h: Dictionary) -> void:
 		Sfx.play_varied("hero_hurt")
 		a.set_pose("hurt")
 		a.recoil(14.0)
-		_number("-%d" % h["lost"], a, Kit.DANGER, 38)
+		_number("-%d" % h["lost"], a, Kit.DANGER, 48)
 
 
 func _on_rage(e: Dictionary) -> void:
@@ -356,8 +395,8 @@ func _on_effect(e: Dictionary) -> void:
 		var a: Actor = foe if id == foe_id else heroes[id]
 		_burst(EFFECT_FX.get(kind, "sparkle"), a.body_center() + Vector2(0, -6))
 		match kind:
-			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Color(0.45, 0.95, 0.55), 32)
-			"block": _number("+%d" % e["amount"], a, Kit.BLUE, 28)
+			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Color(0.45, 0.95, 0.55), 38)
+			"block": _number("+%d" % e["amount"], a, Kit.BLUE, 34)
 			"lose_hp":
 				Sfx.play_varied("hero_hurt")
 				a.set_pose("hurt")
@@ -468,13 +507,13 @@ func _throw(path: String, from: Vector2, to: Vector2, time: float) -> void:
 	t.queue_free()
 
 
-func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.7) -> void:
+func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.7, raised := 0.0) -> void:
 	var l := Kit.label(text, font_size, color, true)
-	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_constant_override("outline_size", 12)
 	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
 	l.size = Vector2(300, 50)
 	l.z_index = 1 # over the bursts
-	l.position = over.body_center() + Vector2(-150 + randf_range(-14, 14), -over.size.y * (0.25 if over == foe else 0.6))
+	l.position = over.body_center() + Vector2(-150 + randf_range(-14, 14), -over.size.y * (0.25 if over == foe else 0.6) - raised)
 	add_child(l)
 	l.pivot_offset = l.size / 2
 	l.scale = Vector2.ONE * 1.5

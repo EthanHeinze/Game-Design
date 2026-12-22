@@ -35,7 +35,7 @@ Once the Queen falls, Odile takes the light and is the final boss.
 | Act 3 | Odile and her cards | The recruit not picked in act 2, with 4 cards |
 | At the reveal | That recruit arrives, with 4 upgraded cards | Nobody changes |
 | Odile's cards | Stay as **Lessons**: nobody has to be standing to play them | Left with her |
-| Odile's traits | The recruit gets as many as she had | The same |
+| Odile's traits | The recruit gets as many as she had, and as many items | The same |
 | Before the last fight | Everyone fully heals | Everyone fully heals |
 
 ## The central choice: release or bind
@@ -58,7 +58,7 @@ released gives the dark one, and anything between gives the middle one. All in `
 Three acts, each a branching map of five rooms and a boss: The Emptied Fields (Hollow Colossus),
 The Drowned Archive (The Archivist), The Crown of Vael (Queen Ysolde, then Odile, two phases each). Rooms are
 fights, elites, encounters, campfires and pedlars. Wounds carry over. Downed members get back up
-with 30% HP after a win. The party fully heals between acts. **GUESS: party cap of 4.**
+with 30% HP after a win. The party fully heals between acts. **GUESS: party of 4.**
 
 ## Ways to change the deck
 
@@ -68,8 +68,33 @@ with 30% HP after a win. The party fully heals between acts. **GUESS: party cap 
 - Campfire: upgrade a card instead of healing
 - Encounters: story choices that add, remove or upgrade cards, sometimes at a cost
 - Recruit at the start of act 2 (Hexer or Runesmith), who brings 4 cards
+- Meet a hero on the road, or swap people at a campfire: everyone's cards travel with them
 
 Elites and bosses also teach one member a **trait**, a permanent passive.
+
+## Heroes on the road
+
+Two or three times a campaign (once in each of the first two acts, and half the time in the third)
+somebody who still remembers turns up after a room. Nothing on the map gives it away. Four heroes can
+be met, never the same one twice:
+
+| Hero | Plays around |
+| --- | --- |
+| **Linnet, the Bard** | Chorus: stronger for each member who has acted this turn |
+| **Ansel, the Duelist** | Riposte: draws attacks and hurts whoever hits him |
+| **Hob, the Keeper** | Biscuit the badger, who bites every turn and grows all fight |
+| **Morrow, the Sexton** | Unearth: brings back discards, and hits harder with a full discard pile |
+
+Four people fight. Anyone beyond that waits **at camp**, with their cards, and can be swapped in at any
+campfire. They never leave the story, so scenes and events still work with anyone on the bench. Heroes
+met later arrive with more upgraded cards, traits and items. Morrow is also a clue to the twist.
+
+## Passive items
+
+Each hero has three items nobody else can use: they start with one and find the rest. What turns up
+depends on who is in the party. Elites always leave one behind, ordinary fights leave one about a third
+of the time, and pedlars sell one. An item is a trigger plus ordinary card effects, all in
+`scripts/data/item_library.gd`, so new ones need no code. They need a picture in `tools/items.py`.
 
 ## Nuance in the fights
 
@@ -88,12 +113,14 @@ Elites and bosses also teach one member a **trait**, a permanent passive.
 
 | | Campaigns won | Last fight won, once reached |
 | --- | --- | --- |
-| Release all, trust Odile | 38% | 91% |
-| Release all, leave Odile | 39% | 80% |
-| Bind all, trust Odile | 48% | 57% |
-| Bind all, leave Odile | 39% | 43% |
+| Release all, trust Odile | 53% | 86% |
+| Release all, leave Odile | 50% | 76% |
+| Bind all, trust Odile | 55% | 62% |
+| Bind all, leave Odile | 52% | 56% |
 
-Before the twist it was 36% releasing and 43% binding. Bind-everything runs mostly die to Odile;
+Items and new heroes made the party stronger, so foes gained 10% HP in act 1, 18% in act 2 and 25% in
+act 3, and hit up to 10% harder. Among the new heroes the bot does best with Hob and worst with Ansel,
+whose Riposte needs planning it can't do. Before the twist it was 36% releasing and 43% binding. Bind-everything runs mostly die to Odile;
 release-everything runs die all along the road, which is the trade we want. A thoughtful player
 should do better. Treat this as "not broken", not as tuned.
 

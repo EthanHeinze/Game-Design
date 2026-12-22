@@ -15,6 +15,7 @@ from foes import FOES, FOE_POSES
 from fx import EFFECTS
 from heroes import HEROES, HERO_POSES
 from icons import ICONS
+from items import ITEMS
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
 
@@ -56,6 +57,10 @@ P = {
     "o": (78, 50, 58),      # russet fur shadow
     "F": (104, 66, 158),    # violet cloth
     "f": (66, 40, 110),     # violet cloth shadow
+    "E": (236, 112, 164),   # bard pink
+    "e": (158, 58, 110),    # bard pink shadow
+    "L": (150, 164, 70),    # keeper olive
+    "l": (94, 106, 44),     # keeper olive shadow
 }
 
 def parse(grid):
@@ -99,6 +104,10 @@ MEMBER_COLORS = {
     "mender": (P["V"], P["v"]),
     "hexer": ((150, 92, 214), P["f"]),
     "runesmith": ((226, 150, 62), (150, 88, 36)),
+    "bard": (P["E"], P["e"]),
+    "duelist": (P["A"], P["a"]),
+    "keeper": (P["L"], P["l"]),
+    "sexton": ((200, 120, 76), (122, 66, 44)),
     "echo": (P["c"], (28, 84, 116)),
     "lesson": (P["V"], P["p"]),
     "curse": (P["t"], P["u"]),
@@ -238,6 +247,8 @@ def main():
     for name, grid in ICONS.items():
         framed = ["." * 14] + ["." + r + "." for r in parse(grid)] + ["." * 14]
         save(render(framed), "icons", f"{name}.png")
+    for name, grid in ITEMS.items():
+        save(render(grid), "items", f"{name}.png")
     for m in MEMBER_COLORS:
         save(card_frame(m), "ui", f"card_{m}.png")
     save(cost_gem(), "ui", "cost_gem.png")

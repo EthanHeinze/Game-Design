@@ -1,6 +1,8 @@
 extends SceneTree
 ## Headless rules tests, content checks and a full-campaign balance sim.
 ## Run: godot --headless --path . -s tests/run_tests.gd
+## Add "-- rules" for the rules alone, or "-- sim 0" to "-- sim 3" for one part of the sim, so the
+## parts can run side by side.
 
 const Bot := preload("res://tests/bot.gd")
 const SIM_RUNS := 300
@@ -9,6 +11,16 @@ var failures := 0
 
 
 func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not "sim" in args:
+		_rules()
+	if not "rules" in args:
+		balance_sim(range(4) if args.is_empty() else [int(args[-1])])
+	print("\n%s (%d failures)" % ["ALL PASSED" if failures == 0 else "FAILED", failures])
+	quit(1 if failures > 0 else 0)
+
+
+func _rules() -> void:
 	test_setup()
 	test_damage_and_ailments()
 	test_relay()
@@ -28,10 +40,11 @@ func _init() -> void:
 	test_run_flow()
 	test_endings()
 	test_events()
+	test_new_mechanics()
+	test_items()
+	test_camp()
+	test_meetings()
 	test_save()
-	balance_sim()
-	print("\n%s (%d failures)" % ["ALL PASSED" if failures == 0 else "FAILED", failures])
-	quit(1 if failures > 0 else 0)
 
 
 func check(cond: bool, msg: String) -> void:
@@ -47,6 +60,8 @@ func new_combat(foe := "colossus", extra_members := []) -> CombatState:
 	for id in extra_members:
 		run.recruit(id)
 	var c := run.make_combat(foe, 1)
+	for u in c.party:
+		u.items = [] # plain numbers; items have a test of their own
 	c.start()
 	c.energy = 20
 	return c
@@ -61,6 +76,8 @@ func play(c: CombatState, id: String, target := "", up := false) -> bool:
 func test_setup() -> void:
 	print("setup")
 	var c := RunState.new_run(1).make_combat("colossus", 1)
+	for u in c.party:
+		u.items = []
 	c.start()
 	check(c.hand.size() == 5 and c.draw_pile.size() == 7, "draws 5 of 12")
 	check(c.energy == 3, "3 energy")
@@ -233,6 +250,122 @@ func test_traitor() -> void:
 			check(c.play_card(c.hand.size() - 1) and c.enemy.hp == hp - 6, "even one that attacks")
 
 
+func test_new_mechanics() -> void:
+	print("new heroes' mechanics")
+	var c := new_combat("colossus", ["bard"])
+	play(c, "insight")
+	var hp := c.enemy.hp
+	play(c, "opening_note")
+	check(c.enemy.hp == hp - 8, "Chorus counts both members who have acted")
+	c = new_combat("colossus", ["duelist"])
+	play(c, "en_garde")
+	hp = c.enemy.hp
+	c.end_turn() # Slam, 11 to the Duelist
+	check(c.get_member("duelist").hp == 30 - (11 - 7) and c.enemy.hp == hp - 6, "Riposte hits back")
+	check(c.get_member("duelist").riposte == 0, "and is gone next turn")
+	c = new_combat("colossus", ["keeper"])
+	play(c, "feed")
+	hp = c.enemy.hp
+	play(c, "sic_em")
+	check(c.enemy.hp == hp - 4, "Biscuit bites on command")
+	c.end_turn()
+	check(c.enemy.hp == hp - 6 and c.get_member("keeper").companion == 2, "and again at the end of the turn, every turn")
+	c = new_combat("colossus", ["sexton"])
+	play(c, "strike")
+	play(c, "bash")
+	var before := c.hand.size()
+	play(c, "exhume")
+	check(c.hand.size() == before + 2 and c.discard_pile.is_empty(), "Unearth brings back discards")
+
+
+func test_items() -> void:
+	print("items")
+	var run := RunState.new_run(1)
+	run.members[0]["items"] = ["blanket", "gate_key", "whistle"]
+	run.members[1]["items"] = ["feather", "loaded_dice"]
+	run.members[2]["items"] = []
+	var c := run.make_combat("colossus", 1)
+	c.start()
+	c.energy = 20
+	check(c.get_member("mender").block == 3, "one that works at the start of a fight")
+	var warden := c.get_member("warden")
+	var block := warden.block
+	play(c, "bash")
+	check(warden.block == block + 3 + 3, "one for the first card each turn")
+	play(c, "bash")
+	check(warden.block == block + 3 + 3 + 3, "but only the first")
+	var hp := c.enemy.hp
+	play(c, "follow_through")
+	check(c.enemy.hp == hp - 11 - 2, "one for Relay")
+	play(c, "strike")
+	var held := c.hand.size()
+	play(c, "strike")
+	check(c.hand.size() == held + 1, "one for every third card")
+	c.end_turn()
+	warden.hp = 20
+	warden.block = 0
+	c.intent_index = 0
+	c.intent_target_id = "warden"
+	var drawn := c.hand.size()
+	c._hit(warden, 6)
+	check(c.get_member("striker").block >= 8 and c.hand.size() == drawn + 1, "one for falling under half HP")
+	var bad := []
+	for id in PartyLibrary.MEMBERS:
+		var solo := RunState.new_run(1)
+		if solo.hero(id).is_empty():
+			solo.recruit(id)
+		for item in PartyLibrary.MEMBERS[id]["items"]:
+			if not ItemLibrary.ITEMS.has(item) or not ResourceLoader.exists("res://assets/items/%s.png" % item):
+				bad.append(item)
+		solo.member(id)["items"] = PartyLibrary.MEMBERS[id]["items"]
+		Bot.play_fight(solo.make_combat("colossus", 2))
+	check(bad.is_empty(), "every item exists, has a picture and runs %s" % [bad])
+	check(ItemLibrary.ITEMS.keys().all(func(i): return ItemLibrary.owner_of(i) != ""), "every item belongs to someone")
+	run = RunState.new_run(4)
+	check(run.item_choices().all(func(i): return ItemLibrary.owner_of(i) in run.member_ids()), "only the party's items turn up")
+
+
+func test_camp() -> void:
+	print("camp")
+	var run := RunState.new_run(1)
+	run.recruit("bard")
+	run.recruit("keeper", 2, 1)
+	check(run.members.size() == 4 and run.camp.size() == 1 and run.deck.size() == 16, "the fifth hero waits at camp, cards and all")
+	check(run.hero("keeper")["cards"].filter(func(card): return card["up"]).size() == 2 and run.hero("keeper")["traits"].size() == 1, "having learnt a few things")
+	run.add_card("flurry", true)
+	run.swap("striker", "keeper")
+	check("keeper" in run.member_ids() and not "striker" in run.member_ids() and run.deck.size() == 16, "swapping trades people and cards")
+	check(not run.deck.any(func(card): return CardLibrary.CARDS[card["id"]]["owner"] == "striker"), "nobody's cards are left stranded")
+	run.apply_ops([["hurt", "striker", 6], ["card_up", "follow_through"]])
+	check(run.hero("striker")["hp"] == 18 and run.hero("striker")["cards"].size() == 6, "events still reach people at camp")
+	run.swap("bard", "striker")
+	check(run.deck.any(func(card): return card["id"] == "flurry" and card["up"]), "swapping back returns every card")
+	run.swap("mender", "bard")
+	run.traitor_turns()
+	check(not run.traitor_is_here() and run.members.size() == 4 and not run.deck.any(func(card): return card.has("lesson")), "Odile can turn from camp too")
+
+
+func test_meetings() -> void:
+	print("meetings")
+	var counts := {}
+	for s in 200:
+		var run := RunState.new_run(s)
+		var found := []
+		for act in 3:
+			for column in RunState.COLUMNS:
+				run.act = act
+				run.column = column
+				var who := run.meeting_due()
+				if who != "":
+					found.append(who)
+					if run.meeting_due() != "":
+						found.append("twice")
+		counts[found.size()] = counts.get(found.size(), 0) + 1
+		if "twice" in found or found.any(func(id): return found.count(id) > 1):
+			counts["repeat"] = true
+	check(counts.size() == 2 and counts.has(2) and counts.has(3), "two or three different heroes a campaign %s" % counts)
+
+
 ## The animator relies on these: right order, and numbers frozen at the time of each blow.
 func test_told_events() -> void:
 	print("told events")
@@ -394,31 +527,39 @@ func test_save() -> void:
 	run.save()
 	var back := RunState.load_run()
 	check(back != null and back.silver == 77 and back.deck == run.deck and back.map == run.map and back.column == 0, "saves and loads a run")
+	# A save from before heroes and items still opens.
+	var old := {"version": 1, "act": 1, "members": [{"id": "warden", "hp": 9, "max_hp": 32, "traits": []}]}
+	for key in ["map", "column", "lane", "deck", "silver", "released", "bound", "queen_hp", "removals", "seen_events"]:
+		old[key] = run.get(key)
+	FileAccess.open(RunState.SAVE_PATH, FileAccess.WRITE).store_var(old)
+	back = RunState.load_run()
+	check(back.members[0]["items"] == ["blanket"] and back.camp.is_empty() and back.meetings.size() == 3, "older saves still open")
 	RunState.delete_save()
 	check(RunState.load_run() == null, "save can be deleted")
 	if backup != null:
 		backup.save()
 
 
-func balance_sim() -> void:
-	for bind_all in [false, true]:
-		for keep_odile in [true, false]:
-			var wins := 0
-			var turns := 0
-			var fights := 0
-			var finals := 0
-			var deaths := {}
-			for s in SIM_RUNS:
-				var r: Dictionary = Bot.play_run(1000 + s, bind_all, keep_odile)
-				turns += r["turns"]
-				fights += r["fights"]
-				finals += int(r["foe"] == "odile")
-				if r["won"]:
-					wins += 1
-				else:
-					deaths[r["foe"]] = deaths.get(r["foe"], 0) + 1
-			print("balance sim, %s every spirit, Odile %s: %d%% of %d runs won, last fight won %d%% of %d times, %.1f fights a run, %.1f turns a fight" % [
-				"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
-				100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
-				float(fights) / SIM_RUNS, float(turns) / fights])
-			print("  lost to: ", deaths)
+func balance_sim(parts: Array) -> void:
+	for part in parts:
+		var bind_all: bool = part >= 2
+		var keep_odile: bool = part % 2 == 0
+		var wins := 0
+		var turns := 0
+		var fights := 0
+		var finals := 0
+		var deaths := {}
+		for s in SIM_RUNS:
+			var r: Dictionary = Bot.play_run(1000 + s, bind_all, keep_odile)
+			turns += r["turns"]
+			fights += r["fights"]
+			finals += int(r["foe"] == "odile")
+			if r["won"]:
+				wins += 1
+			else:
+				deaths[r["foe"]] = deaths.get(r["foe"], 0) + 1
+		print("balance sim, %s every spirit, Odile %s: %d%% of %d runs won, last fight won %d%% of %d times, %.1f fights a run, %.1f turns a fight" % [
+			"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
+			100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
+			float(fights) / SIM_RUNS, float(turns) / fights])
+		print("  lost to: ", deaths)

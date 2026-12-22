@@ -12,6 +12,10 @@ layout is our own. We don't copy or trace anything from any existing game.
   - *Odile, Mender:* bent and clever, round glasses, untidy bun with a pen in it, the notebook on her belt.
   - *Vesper, Hexer:* scowl, smudged eyes, crooked hat, a diary that never quite stops burning.
   - *Toma, Runesmith:* big, bald and kind, goggles up, a child's drawing in his apron pocket.
+  - *Linnet, Bard:* small and loud, pink coat, too many ribbons, a cracked lute.
+  - *Ansel, Duelist:* perfect coat and posture, thin moustache, one glove.
+  - *Hob, Keeper:* white whiskers and a leaf in his hat, standing behind Biscuit the badger.
+  - *Morrow, Sexton:* tall and muddy, flat hat, long grey plait, a spade and a lantern.
 - **Foes (48x48 box, facing left), in `tools/foes.py`.** Every hollowed foe has the same violet glow
   where a person used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's
   wagging tail, the bird nesting on the Colossus, the notches in the Executioner's axe. Keep both for any new one.
@@ -20,6 +24,8 @@ layout is our own. We don't copy or trace anything from any existing game.
 - **Poses:** idle, breathe, blink, windup, strike, hurt, plus cast and down for the party. Weapons may
   leave the box. `assets/sprites/poses/` has the strips; `assets/sprites/` has the idle portrait.
 - **Effects (32x32 strips), in `tools/fx.py`:** slashes, claws, fire, ink, shields, projectiles.
+- **Items (12x12 plus outline), in `tools/items.py`.**
+- **Numbers** are bigger than the words around them: red on cards, white with a dark outline on health bars.
 - **Icons (12x12 plus outline):** card effects and map rooms.
 - **Cards (76x104, shown at 2x):** cream face, thick border in the owner's colour (one per member,
   teal for Echoes), rounded pixel corners, a dark art window, and a gold cost gem.

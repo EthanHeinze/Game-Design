@@ -34,6 +34,12 @@ var phase: Phase = Phase.PLAYER_TURN
 ## Owner of the last card played this turn; drives Relay.
 var last_owner_id: String = ""
 var attacked_this_turn := false
+## Members who have played a card this turn; drives Chorus.
+var singers := {}
+## Cards each member has played this fight, and what items have already done this turn or fight.
+var played := {}
+var used_this_turn := {}
+var used_this_fight := {}
 var rng := RandomNumberGenerator.new()
 
 
@@ -169,17 +175,31 @@ func play_card(hand_index: int, target_id: String = "") -> bool:
 	energy -= card.cost
 	_log("%s: %s." % [_source_name(card), card.name])
 	_tell("card", {"card": card})
+	var owner := get_member(card.owner_id) # null for echoes and lessons
+	if owner != null:
+		singers[owner.id] = true
 	for effect in card.effects:
 		if effect.get("relay", false) and not relay:
 			continue
-		_apply_effect(card, effect, ally)
+		_apply_effect(owner, effect, ally)
 		if _check_end():
 			break
 	last_owner_id = card.owner_id
 	if not card.fades:
 		discard_pile.append(card)
+	if owner != null:
+		_card_items(owner, relay and card.has_relay())
 	changed.emit()
 	return true
+
+
+func _card_items(owner: Unit, relayed: bool) -> void:
+	played[owner.id] = played.get(owner.id, 0) + 1
+	_use_items(owner, "card", used_this_turn)
+	if relayed:
+		_use_items(owner, "relay", used_this_turn)
+	if played[owner.id] % 3 == 0:
+		_use_items(owner, "third")
 
 
 func end_turn() -> void:
@@ -187,6 +207,12 @@ func end_turn() -> void:
 		return
 	discard_pile.append_array(hand)
 	hand.clear()
+	for u in living_party():
+		if u.companion > 0:
+			_bite(u, u.companion)
+	if _check_end():
+		changed.emit()
+		return
 	phase = Phase.ENEMY_TURN
 	enemy.block = 0
 	if enemy.burn > 0:
@@ -225,8 +251,11 @@ func _start_player_turn() -> void:
 	energy = MAX_ENERGY
 	last_owner_id = ""
 	attacked_this_turn = false
+	singers.clear()
+	used_this_turn.clear()
 	for u in party:
 		u.block = 0
+		u.riposte = 0
 	_draw(HAND_SIZE)
 	_start_of_turn_traits()
 	changed.emit()
@@ -242,6 +271,12 @@ func _start_of_turn_traits() -> void:
 				u.strength += 1
 			if "clear_mind" in u.traits:
 				_draw(2)
+			if "warm_up" in u.traits:
+				_draw(1)
+			if "first_guard" in u.traits:
+				u.gain_block(8)
+			if "lean_and_hungry" in u.traits:
+				u.companion += 2
 			if "slow_match" in u.traits:
 				enemy.burn += 4
 			if "cruel_eye" in u.traits:
@@ -253,6 +288,29 @@ func _start_of_turn_traits() -> void:
 					ally.gain_block(4)
 		if "morning_rite" in u.traits:
 			most_hurt().heal(2)
+		if "deep_roots" in u.traits:
+			u.heal(2)
+		if "footwork" in u.traits:
+			u.riposte += 3
+		if turn == 1:
+			_use_items(u, "fight")
+		_use_items(u, "turn")
+
+
+## Sets off whatever `u` carries that answers to `when`. `used`, if given, allows each item once.
+func _use_items(u: Unit, when: String, used = null) -> void:
+	for id in u.items:
+		var item: Dictionary = ItemLibrary.ITEMS[id]
+		if item["when"] != when or not u.is_alive() or not enemy.is_alive() or (used != null and used.has(id)):
+			continue
+		if used != null:
+			used[id] = true
+		_log("  %s: %s." % [u.display_name, item["name"]])
+		_tell("item", {"holder": u.id, "item": id})
+		for effect in item["fx"]:
+			_apply_effect(u, effect, u)
+			if _check_end():
+				return
 
 
 func _maybe_change_phase() -> void:
@@ -325,13 +383,24 @@ func _hit(u: Unit, dmg: int) -> void:
 	_tell("hit", {"target": u.id, "lost": lost, "blocked": blocked})
 	if "spiked_shield" in u.traits:
 		_tell("thorns", {"lost": enemy.take_damage(4)})
-	if not u.is_alive():
+	if u.riposte > 0:
+		var back := enemy.take_damage(u.riposte)
+		_log("  %s's riposte deals %d." % [u.display_name, back])
+		_tell("thorns", {"lost": back})
+	if u.is_alive():
+		if "good_girl" in u.traits:
+			u.companion += 1
+		if lost > 0:
+			_use_items(u, "hurt")
+			if u.hp * 2 < u.max_hp:
+				_use_items(u, "low", used_this_fight)
+	else:
 		u.taunting = false
 		_log("  %s is down! Their cards can't be played." % u.display_name)
 
 
-func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
-	var owner := get_member(card.owner_id) # null for echoes and lessons
+## `owner` is whose card or item it is, or null for echoes and lessons.
+func _apply_effect(owner: Unit, effect: Dictionary, ally: Unit) -> void:
 	var amount := int(effect.get("amount", 0))
 	var targets: Array[Unit] = []
 	match effect.get("target", "self"):
@@ -349,7 +418,25 @@ func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
 			_strike(owner, owner.block)
 		"damage_from_burn":
 			_strike(owner, enemy.burn + amount)
+		"damage_chorus":
+			_strike(owner, amount * chorus())
+		"damage_from_riposte":
+			_strike(owner, owner.riposte + amount)
+		"damage_from_discard":
+			_strike(owner, discard_pile.size() + amount)
+		"companion_strike":
+			for i in int(effect.get("times", 1)):
+				_bite(owner, owner.companion + amount)
+		"companion": owner.companion += amount
+		"riposte": owner.riposte += amount
+		"unearth":
+			amount = _unearth(amount + int("night_shift" in owner.traits))
 		"block":
+			for u in targets:
+				u.gain_block(amount)
+		"block_chorus":
+			amount *= chorus()
+			targets = living_party()
 			for u in targets:
 				u.gain_block(amount)
 		"heal":
@@ -388,7 +475,9 @@ func _apply_effect(card: CardDef, effect: Dictionary, ally: Unit) -> void:
 		_:
 			push_error("Unknown effect type: %s" % effect["type"])
 	match effect["type"]:
-		"damage", "damage_from_block", "damage_from_burn", "heal": pass # told as they landed
+		"damage", "damage_from_block", "damage_from_burn", "damage_chorus", "damage_from_riposte", \
+		"damage_from_discard", "companion_strike", "heal": pass # told as they landed
+		"block_chorus": _tell_effect("block", targets, amount)
 		"expose", "weaken", "burn": _tell_effect(effect["type"], [enemy], amount)
 		"draw", "energy": _tell_effect(effect["type"], [owner] if owner != null else [], amount)
 		_: _tell_effect(effect["type"], targets, amount)
@@ -409,6 +498,36 @@ func _strike(owner: Unit, amount: int) -> void:
 	var lost := enemy.take_damage(dmg)
 	_log("  %s takes %d." % [enemy.display_name, lost])
 	_tell("strike", {"lost": lost, "blocked": blocked})
+
+
+## How many members Chorus counts.
+func chorus() -> int:
+	var bonus := living_party().any(func(u): return "perfect_pitch" in u.traits)
+	return singers.size() + int(bonus)
+
+
+## The Keeper's badger. Exposed helps her; the Keeper's Strength doesn't.
+func _bite(keeper: Unit, amount: int) -> void:
+	if not enemy.is_alive():
+		return
+	var dmg := int(floor(amount * 1.5)) if enemy.exposed > 0 else amount
+	attacked_this_turn = true
+	var blocked := mini(enemy.block, dmg)
+	var lost := enemy.take_damage(dmg)
+	_log("  Biscuit bites for %d." % lost)
+	_tell("bite", {"holder": keeper.id, "lost": lost, "blocked": blocked})
+
+
+## Returns how many cards came back.
+func _unearth(count: int) -> int:
+	var back := 0
+	for i in range(discard_pile.size() - 1, -1, -1):
+		if back == count or hand.size() >= MAX_HAND:
+			break
+		if discard_pile[i].owner_id != "curse":
+			hand.append(discard_pile.pop_at(i))
+			back += 1
+	return back
 
 
 func _source_name(card: CardDef) -> String:

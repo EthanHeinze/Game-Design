@@ -10,7 +10,7 @@ const TITLE_FONT := preload("res://assets/fonts/PixelifySans.ttf") # pretty, but
 const CRT := preload("res://shaders/crt_overlay.gdshader")
 const FADE := 0.16
 
-const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they go down you can't play their cards.\n\nYou get 3 Energy and 5 cards a turn. The enemy always shows its next move, so decide who to protect and when to hit back.\n\nRelay parts of a card only happen if the last card you played belonged to someone else. Passing the turn around the party is stronger than letting one person do everything.\n\nWounds carry over between fights. Hover over any card to see what its keywords mean."
+const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they go down you can't play their cards.\n\nYou get 3 Energy and 5 cards a turn. The enemy always shows its next move, so decide who to protect and when to hit back.\n\nRelay parts of a card only happen if the last card you played belonged to someone else. Passing the turn around the party is stronger than letting one person do everything.\n\nFour can fight at once. Heroes you meet beyond that wait at camp, and you can swap them in at any campfire. Each hero has items of their own, which work by themselves.\n\nWounds carry over between fights. Hover over any card to see what its keywords mean."
 
 var run: RunState
 ## The current screen. Each new screen gets a fresh one while the old one fades out beneath it.
@@ -139,6 +139,9 @@ func _play_run() -> void:
 			"rest": await _rest_screen()
 			"shop": await _shop_screen()
 			"event": await _event_screen(room["id"])
+		var wanderer := run.meeting_due()
+		if wanderer != "":
+			await _meeting_screen(wanderer)
 
 
 func _fight(room: Dictionary) -> bool:
@@ -163,6 +166,8 @@ func _fight(room: Dictionary) -> bool:
 		run.bind_spirit(room["id"])
 	if room["type"] != "fight":
 		await _trait_screen()
+	if run.finds_item(room["type"]):
+		await _item_screen()
 	return true
 
 
@@ -178,15 +183,16 @@ func _end_act() -> void:
 ## The Queen is beaten, and the party finds out who cast the spell.
 func _reveal() -> void:
 	var kept := run.traitor_is_here()
-	var who := _stand_in_name() if kept else ""
+	var fought := not run.member(RunState.TRAITOR).is_empty() # not just waiting at camp
+	var who := _stand_in_name() if fought else ""
 	await _story(Story.REVEAL_QUEEN, "What the Queen remembers", "sprites/queen")
 	await _story(Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT, "Odile", "sprites/mender", "\"Odile?\"", "encounter")
 	await _story(Story.REVEAL_WHY, "The one who cast it", "sprites/odile", "Continue", "rage")
 	run.traitor_turns()
-	var text := Story.REVEAL_TEAM_KEPT if kept else Story.REVEAL_TEAM_LEFT
-	var rules := Story.REVEAL_TEAM_KEPT_RULES if kept else Story.REVEAL_TEAM_LEFT_RULES
+	var text := Story.REVEAL_TEAM_KEPT if fought else Story.REVEAL_TEAM_LEFT
+	var rules := Story.REVEAL_TEAM_KEPT_RULES if fought else Story.REVEAL_TEAM_LEFT_RULES
 	await _story("%s\n\n%s" % [text.format({"who": who}), rules.format({"who": who})],
-		"The last of you", "", "Stop her", "recruit" if kept else "page")
+		"The last of you", "", "Stop her", "recruit" if fought else "page")
 
 
 func _finale() -> void:
@@ -244,9 +250,9 @@ func _top_bar() -> Control:
 	var goal := Kit.label(act["goal"], 18, Kit.DIM)
 	goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(goal)
-	h.add_child(Kit.label("Released %d" % run.released, 20, Kit.BLUE))
-	h.add_child(Kit.label("Bound %d" % run.bound, 20, Kit.ARCANE))
-	var silver := Kit.label("Silver %d" % run.silver, 20, Kit.GOLD)
+	h.add_child(Kit.label("Released %d" % run.released, 23, Kit.BLUE))
+	h.add_child(Kit.label("Bound %d" % run.bound, 23, Kit.ARCANE))
+	var silver := Kit.label("Silver %d" % run.silver, 23, Kit.GOLD)
 	h.add_child(silver)
 	if run.silver != _silver_shown:
 		Kit.count(silver, "Silver %d", _silver_shown, run.silver)
@@ -254,6 +260,8 @@ func _top_bar() -> Control:
 		Sfx.play("coins")
 	var deck_button := Kit.button("Deck (%d)" % run.deck.size(), _show_deck, 130, "deck_open")
 	deck_button.custom_minimum_size.y = 36
+	h.add_child(Kit.button("Party", _show_party, 90, "deck_open"))
+	h.get_child(-1).custom_minimum_size.y = 36
 	h.add_child(deck_button)
 	_deck_button = deck_button
 	h.add_child(Kit.sound_button())
@@ -278,13 +286,28 @@ func _party_strip() -> Control:
 		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(bar)
 		var traits := PackedStringArray()
-		var tips := PackedStringArray()
 		for t in m["traits"]:
 			traits.append(PartyLibrary.TRAITS[t]["name"])
-			tips.append("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]])
 		v.add_child(Kit.prose(", ".join(traits) if not traits.is_empty() else "No traits yet", 16, 172, Kit.DIM))
-		p.tooltip_text = "\n".join(tips)
+		var items := Kit.hbox(6)
+		for id in m["items"]:
+			items.add_child(Kit.picture("items/%s" % id, 2))
+		v.add_child(items)
+		p.tooltip_text = _hero_notes(m)
+		p.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_show_party())
 	return h
+
+
+## What a hero's traits and items do, one per line.
+func _hero_notes(m: Dictionary) -> String:
+	var lines := PackedStringArray()
+	for t in m["traits"]:
+		lines.append("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]])
+	for id in m["items"]:
+		lines.append("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)])
+	return "\n".join(lines)
 
 
 func _choose(value) -> Callable:
@@ -467,7 +490,94 @@ func _recruit_screen() -> void:
 		h.add_child(Kit.choice("%s, the %s" % [info["person"], info["name"]],
 			"%s\n\n%s" % [info["pitch"], info["style"]], _choose(id), 420, true, "recruit"))
 		row.add_child(h)
-	run.recruit(await chosen)
+	var id: String = await chosen
+	run.recruit(id)
+	await _fit_in(id)
+
+
+## Someone new at a full table: who fights, and who keeps the camp?
+func _fit_in(id: String) -> void:
+	if not run.member(id).is_empty():
+		return
+	var content := _frame()
+	content.add_child(Kit.prose(Story.MEETING_FULL, 24, 980, Kit.TEXT, true))
+	content.get_child(-1).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var out: String = await _pick_hero(content, run.members + [run.hero(id)])
+	if out != id:
+		run.swap(out, id)
+
+
+## A row of heroes to choose one from. With `back`, a button to choose nobody ("").
+func _pick_hero(content: Control, heroes: Array, back := false) -> String:
+	var row := Kit.hbox(14, true)
+	content.add_child(row)
+	for m in heroes:
+		var info: Dictionary = PartyLibrary.MEMBERS[m["id"]]
+		var v := Kit.vbox(8)
+		v.add_child(Actor.new().setup(m["id"], 4))
+		v.add_child(Kit.choice(info["person"], "The %s. HP %d/%d\nTraits: %d  Items: %d" % [info["name"], m["hp"], m["max_hp"], m["traits"].size(), m["items"].size()],
+			_choose(m["id"]), 220 if heroes.size() < 6 else 1200 / heroes.size() - 14, true, "click"))
+		row.add_child(v)
+	if back:
+		content.add_child(Kit.button("Back", _choose(""), 170, "back"))
+	return await chosen
+
+
+## A hero met by chance: take them along, or not.
+func _meeting_screen(id: String) -> void:
+	var info: Dictionary = PartyLibrary.MEMBERS[id]
+	var who := {"who": info["person"]}
+	var item: String = info["items"][0]
+	who["item"] = "%s: %s" % [ItemLibrary.ITEMS[item]["name"], ItemLibrary.describe(item)]
+	var v := _tale_frame(Story.MEETING_TITLE, "sprites/%s" % id, info["found"])
+	v.add_child(Kit.prose("%s, the %s. %s" % [info["person"], info["name"], info["style"]], 22, 700, Kit.GOLD))
+	v.add_child(Kit.choice("Ask %s to come with you" % info["person"], Story.MEETING_JOIN.format(who), _choose("join"), 700, true, "recruit"))
+	v.add_child(Kit.choice(Story.MEETING_PART["label"], Story.MEETING_PART["hint"].format(who), _choose("part"), 700))
+	Sfx.play("encounter")
+	if await chosen == "join":
+		run.recruit_wanderer(id)
+		await _fit_in(id)
+	else:
+		run.heal_all(8)
+		await _tale_result(Story.MEETING_TITLE, "sprites/%s" % id, Story.MEETING_PART["result"].format(who))
+
+
+## Swap people between the party and the camp, as often as you like.
+func _camp_screen() -> void:
+	while true:
+		var content := _frame()
+		content.add_child(Kit.label("Who joins the party?", 29, Kit.GOLD, true))
+		var back: String = await _pick_hero(content, run.camp, true)
+		if back == "":
+			return
+		content = _frame()
+		content.add_child(Kit.label("Who stays at camp instead of %s?" % PartyLibrary.MEMBERS[back]["person"], 29, Kit.GOLD, true))
+		var out: String = await _pick_hero(content, run.members, true)
+		if out != "":
+			run.swap(out, back)
+			Sfx.play("recruit")
+			return
+
+
+func _item_screen() -> void:
+	var choices := run.item_choices()
+	if choices.is_empty():
+		return
+	var content := _frame()
+	content.add_child(Kit.label("Something was left behind. Who is it for?", 29, Kit.GOLD, true))
+	var row := Kit.hbox(20, true)
+	content.add_child(row)
+	for id in choices:
+		var item: Dictionary = ItemLibrary.ITEMS[id]
+		var v := Kit.vbox(10)
+		v.add_child(Kit.picture("items/%s" % id, 8))
+		v.add_child(Kit.choice("%s: %s" % [PartyLibrary.MEMBERS[ItemLibrary.owner_of(id)]["person"], item["name"]],
+			"%s\n\n%s" % [ItemLibrary.describe(id), item["lore"]], _choose(id), 360, true, "level_up"))
+		row.add_child(v)
+	content.add_child(Kit.button("Leave it", _choose(""), 170, "back"))
+	var pick: String = await chosen
+	if pick != "":
+		run.gain_item(pick)
 
 
 func _stand_in_name() -> String:
@@ -479,8 +589,10 @@ func _stand_in_name() -> String:
 func _last_page_screen() -> void:
 	var who := {"who": _stand_in_name()}
 	var v := _tale_frame("Two Readings", "sprites/%s" % run.stand_in(), Story.LAST_PAGE_TEXT.format(who))
+	var at_camp := run.member(RunState.TRAITOR).is_empty()
 	for option in [Story.LAST_PAGE_KEEP, Story.LAST_PAGE_LEAVE]:
-		v.add_child(Kit.choice(option["label"], option["hint"].format(who), _choose(option), 700))
+		var hint: String = Story.LAST_PAGE_LEAVE_CAMP if at_camp and option == Story.LAST_PAGE_LEAVE else option["hint"]
+		v.add_child(Kit.choice(option["label"], hint.format(who), _choose(option), 700))
 	Sfx.play("encounter")
 	var pick: Dictionary = await chosen
 	if pick == Story.LAST_PAGE_LEAVE:
@@ -498,7 +610,13 @@ func _rest_screen() -> void:
 	content.add_child(row)
 	row.add_child(Kit.choice("Sleep", "Everyone heals %d%% of their max HP." % int(RunState.REST_HEAL * 100), _choose("sleep"), 380, true, "rest"))
 	row.add_child(Kit.choice("Practise", "Upgrade a card in your deck.", _choose("practise"), 380, not run.upgradable().is_empty(), "click"))
-	if await chosen == "sleep":
+	if not run.camp.is_empty():
+		content.add_child(Kit.button("Change the party", _choose("party"), 240))
+	var pick: String = await chosen
+	if pick == "party":
+		await _camp_screen()
+		await _rest_screen()
+	elif pick == "sleep":
 		run.rest()
 	elif not await _pick_upgrade(true):
 		await _rest_screen()
@@ -506,6 +624,7 @@ func _rest_screen() -> void:
 
 func _shop_screen() -> void:
 	var stock := run.make_shop()
+	var item: String = (run.item_choices() + [""])[0]
 	var refresh := false
 	while true:
 		var content := _frame(true, refresh)
@@ -513,15 +632,23 @@ func _shop_screen() -> void:
 		content.add_child(Kit.label("\"Silver's silver. I write down who I am every night, so mind you don't cheat me.\"", 22, Kit.TEXT, true))
 		var row := Kit.hbox(20, true)
 		content.add_child(row)
-		for item in stock:
-			var afford: bool = run.silver >= item["price"]
+		for ware in stock:
+			var afford: bool = run.silver >= ware["price"]
 			var v := Kit.vbox(4)
-			var view := CardView.new().setup(CardLibrary.make(item["id"], item["up"]), "" if afford else "Not enough silver")
+			var view := CardView.new().setup(CardLibrary.make(ware["id"], ware["up"]), "" if afford else "Not enough silver")
 			view.picked.connect(func():
 				_keep_card(view)
-				chosen.emit(item))
+				chosen.emit(ware))
 			v.add_child(view)
-			v.add_child(Kit.label("%d silver" % item["price"], 20, Kit.GOLD if afford else Kit.DANGER, true))
+			v.add_child(Kit.label("%d silver" % ware["price"], 23, Kit.GOLD if afford else Kit.DANGER, true))
+			row.add_child(v)
+		if item != "":
+			var afford := run.silver >= RunState.PRICE_ITEM
+			var v := Kit.vbox(8, true)
+			v.add_child(Kit.picture("items/%s" % item, 4))
+			v.add_child(Kit.choice("%s, for %s" % [ItemLibrary.ITEMS[item]["name"], PartyLibrary.MEMBERS[ItemLibrary.owner_of(item)]["person"]],
+				ItemLibrary.describe(item), _choose("item"), 330, afford, "level_up"))
+			v.add_child(Kit.label("%d silver" % RunState.PRICE_ITEM, 23, Kit.GOLD if afford else Kit.DANGER, true))
 			row.add_child(v)
 		var extras := Kit.hbox(16, true)
 		content.add_child(extras)
@@ -543,6 +670,10 @@ func _shop_screen() -> void:
 			if await _pick_remove(true):
 				run.silver -= price
 				run.removals += 1
+		elif pick == "item":
+			run.silver -= RunState.PRICE_ITEM
+			run.gain_item(item)
+			item = ""
 		elif pick == "supper":
 			run.silver -= RunState.PRICE_SUPPER
 			run.heal_all(8)
@@ -643,8 +774,54 @@ func _card_grid(indices: Array, as_upgraded: bool, on_pick: Callable) -> Control
 	return scroll
 
 
+## Everyone travelling with you, and what their traits and items do.
+func _show_party() -> void:
+	var v := _open_overlay("Your party")
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(grid)
+	for m in run.members + run.camp:
+		var info: Dictionary = PartyLibrary.MEMBERS[m["id"]]
+		var p := Kit.panel(Kit.PANEL_ARCANE if m.has("cards") else Kit.PANEL_GOLD)
+		grid.add_child(p)
+		var row := Kit.hbox(14)
+		p.add_child(row)
+		row.add_child(Kit.picture("sprites/%s" % m["id"], 3))
+		var lines := Kit.vbox(5)
+		row.add_child(lines)
+		lines.add_child(Kit.label("%s, the %s%s" % [info["person"], info["name"], " (at camp)" if m.has("cards") else ""], 24, Kit.GOLD))
+		lines.add_child(Kit.label("HP %d/%d" % [m["hp"], m["max_hp"]], 21))
+		for t in m["traits"]:
+			lines.add_child(Kit.prose("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]], 19, 460, Kit.DIM))
+		for id in m["items"]:
+			var item := Kit.hbox(8)
+			item.add_child(Kit.picture("items/%s" % id, 2))
+			item.add_child(Kit.prose("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)], 19, 424))
+			lines.add_child(item)
+	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))
+
+
 ## Look-only view of the deck, laid over whatever screen is showing.
 func _show_deck() -> void:
+	var v := _open_overlay("Your deck: %d cards" % run.deck.size())
+	var order := range(run.deck.size())
+	order.sort_custom(func(a, b):
+		var ca: Dictionary = run.deck[a]
+		var cb: Dictionary = run.deck[b]
+		var ids := CardLibrary.CARDS.keys()
+		return ids.find(ca["id"]) < ids.find(cb["id"]))
+	v.add_child(_card_grid(order, false, func(_i): Sfx.play("card_select")))
+	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))
+
+
+func _open_overlay(title: String) -> VBoxContainer:
 	_close_overlay(0.0)
 	_overlay.modulate.a = 0.0
 	_overlay_fade = _overlay.create_tween()
@@ -657,15 +834,8 @@ func _show_deck() -> void:
 	_overlay.add_child(margin)
 	var v := Kit.vbox(12)
 	margin.add_child(v)
-	v.add_child(Kit.label("Your deck: %d cards" % run.deck.size(), 29, Kit.GOLD, true))
-	var order := range(run.deck.size())
-	order.sort_custom(func(a, b):
-		var ca: Dictionary = run.deck[a]
-		var cb: Dictionary = run.deck[b]
-		var ids := CardLibrary.CARDS.keys()
-		return ids.find(ca["id"]) < ids.find(cb["id"]))
-	v.add_child(_card_grid(order, false, func(_i): Sfx.play("card_select")))
-	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))
+	v.add_child(Kit.label(title, 29, Kit.GOLD, true))
+	return v
 
 
 func _close_overlay(time: float) -> void:

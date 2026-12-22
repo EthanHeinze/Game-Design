@@ -113,7 +113,7 @@ const FOES := {
 			{"name": "Verdict", "acts": [{"type": "attack", "amount": 24, "target": "single"}]},
 			{"name": "Sharpen", "acts": [{"type": "strength", "amount": 3}, {"type": "block", "amount": 14}]},
 		]},
-	"queen": {"name": "Queen Ysolde", "act": 2, "tier": "boss", "hp": 215,
+	"queen": {"name": "Queen Ysolde", "act": 2, "tier": "boss", "hp": 130,
 		"intro": "\"You came all this way to make me remember. Don't.\"",
 		"phase_2_line": "The light in her hands flickers. \"No. No, she's in here. SHE'S IN HERE.\"",
 		"pattern": [
@@ -125,6 +125,21 @@ const FOES := {
 			{"name": "Grief", "acts": [{"type": "attack", "amount": 11, "target": "all"}]},
 			{"name": "Hollow Everything", "acts": [{"type": "attack", "amount": 7, "times": 3, "target": "single"}, {"type": "forget", "amount": 1}]},
 			{"name": "Lullaby", "acts": [{"type": "expose", "amount": 1, "target": "all"}, {"type": "strength", "amount": 3}]},
+		]},
+	# The real final boss: Odile, once the Queen is down. "final" keeps her off the map, so
+	# nothing gives her away. Her HP depends on the spirits: see RunState.final_max_hp().
+	"odile": {"name": "Odile, the Mender", "act": 2, "tier": "final", "hp": 250,
+		"intro": "\"Hold still. This won't hurt. That's the whole point of it.\"",
+		"phase_2_line": "Her glasses fill with violet light. \"I couldn't save her. I CAN SAVE EVERYONE ELSE.\"",
+		"pattern": [
+			{"name": "Bedside Manner", "acts": [{"type": "attack", "amount": 14, "target": "single"}, {"type": "weaken", "amount": 1, "target": "single"}]},
+			{"name": "Strike It Out", "acts": [{"type": "attack", "amount": 7, "target": "all"}, {"type": "forget", "amount": 1}]},
+			{"name": "Mend Herself", "acts": [{"type": "heal", "amount": 12}, {"type": "block", "amount": 10}, {"type": "strength", "amount": 2}]},
+		],
+		"pattern_2": [
+			{"name": "The Rite", "acts": [{"type": "attack", "amount": 10, "target": "all"}, {"type": "forget", "amount": 1}]},
+			{"name": "Unwrite", "acts": [{"type": "attack", "amount": 7, "times": 3, "target": "single"}]},
+			{"name": "Forget Me", "acts": [{"type": "heal", "amount": 10}, {"type": "expose", "amount": 1, "target": "all"}, {"type": "strength", "amount": 3}]},
 		]},
 }
 

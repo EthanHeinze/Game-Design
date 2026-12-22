@@ -370,7 +370,11 @@ func _let_go(card: CardDef) -> void:
 		tw.set_ease(Tween.EASE_IN).tween_property(view, "modulate:a", 0.0, 0.12).set_delay(delay + 0.12)
 	else:
 		Sfx.play_varied("card_play")
-		var actor: Actor = _plates[card.owner_id]["actor"] if _plates.has(card.owner_id) else _enemy_actor
+		var actor: Actor = _enemy_actor
+		if _plates.has(card.owner_id):
+			actor = _plates[card.owner_id]["actor"]
+		elif card.owner_id == "lesson" and not combat.living_party().is_empty():
+			actor = _plates[combat.living_party()[0].id]["actor"]
 		var to := actor.global_position + actor.size / 2 - view.global_position - view.size / 2
 		tw = m.glide(to, 0.25, 0.0, 0.34)
 		tw.tween_property(view, "modulate", Color(1.8, 1.7, 1.4, 0.0), 0.2).set_delay(0.12)

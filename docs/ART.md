@@ -15,6 +15,8 @@ layout is our own. We don't copy or trace anything from any existing game.
 - **Foes (48x48 box, facing left), in `tools/foes.py`.** Every hollowed foe has the same violet glow
   where a person used to be, and keeps one thing from who they were: the scarecrow's crow, the hound's
   wagging tail, the bird nesting on the Colossus, the notches in the Executioner's axe. Keep both for any new one.
+  *Odile* as the last boss is the exception: she isn't hollowed. She keeps her bun, pen and kind smile, but
+  she floats, her notebook has come apart round her, and the glow is in her glasses and staff.
 - **Poses:** idle, breathe, blink, windup, strike, hurt, plus cast and down for the party. Weapons may
   leave the box. `assets/sprites/poses/` has the strips; `assets/sprites/` has the idle portrait.
 - **Effects (32x32 strips), in `tools/fx.py`:** slashes, claws, fire, ink, shields, projectiles.

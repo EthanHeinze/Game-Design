@@ -657,9 +657,86 @@ def queen(pose):
     return _finish(g, 36, 2)
 
 
+def odile(pose):
+    """The Mender, once she stops pretending. Same bun, pen and glasses as in heroes.py, but she
+    has stopped stooping, her feet have left the floor, and the notebook has come apart round her."""
+    g = _new(pose)
+    f = {"breathe": 2, "windup": -4, "strike": 5, "hurt": 4}.get(pose, 0)
+    # loose pages, circling
+    for x, y in ((3, 12), (44, 8), (46, 27), (1, 31), (40, 40)):
+        y += f // 2 if x > 24 else -f // 2
+        g.poly([(x - 2, y - 2), (x + 3, y - 3), (x + 4, y + 2), (x - 1, y + 3)], "N")
+        g.line(x, y - 1, x + 2, y - 1, "I")
+        g.line(x, y + 1, x + 2, y + 1, "I")
+    # robe, torn to ribbons where her feet should be
+    g.poly([(17, 19), (31, 19), (36, 32), (40, 41 - f // 2), (36, 40), (34, 46), (30, 41), (26, 47),
+            (22, 41), (17, 46), (15, 40), (9, 43 + f // 2), (13, 32)], "V")
+    g.poly([(19, 22), (27, 22), (28, 40), (24, 43), (20, 40), (17, 38)], "N")       # apron
+    for a, b in (((21, 27), (24, 26)), ((20, 30), (23, 32)), ((22, 35), (25, 34)), ((21, 38), (22, 39))):
+        g.line(*a, *b, "p")                                              # the rite, soaking through
+    g.rect(14, 29, 34, 30, "W")
+    g.rect(29, 31, 33, 36, "r")                                          # empty notebook covers
+    g.rect(29, 31, 29, 36, "R")
+    g.poly([(13, 22), (18, 16), (31, 16), (36, 22), (28, 25), (20, 25)], "V")       # shawl
+    g.line(15, 22, 20, 24, "v")
+    g.line(28, 24, 34, 22, "v")
+    g.rect(22, 21, 25, 23, "G")
+    # staff: (foot, head), her crystal now holding the stolen light
+    foot, head = {"windup": ((40, 34), (30, -4)), "strike": ((22, 24), (-6, 19)),
+                  "hurt": ((14, 44), (6, 14))}.get(pose, ((9, 44), (9, 8)))
+    g.line(*foot, *head, "W", 2)
+    hx, hy = head
+    g.path([(hx - 4, hy + 1), (hx - 6, hy - 4), (hx - 3, hy - 9)], "W", 2)
+    g.path([(hx + 5, hy + 1), (hx + 6, hy - 4), (hx + 4, hy - 9)], "W", 2)
+    # head
+    x = 23 + {"windup": 2, "strike": -4, "hurt": 1}.get(pose, 0)
+    g.oval(x + 9, 5, 5, 4.6, "H")                                        # bun, coming down
+    g.path([(x + 10, 8), (x + 14, 14 - f), (x + 12, 20)], "H", 2)
+    g.path([(x + 7, 12), (x + 11, 18 - f), (x + 8, 23)], "H", 2)
+    g.dots([(x + 8, 4), (x + 9, 5), (x + 10, 5), (x + 11, 7)], "A")
+    g.line(x + 4, 4, x + 15, 1, "W")                                     # the pen
+    g.dots([(x + 15, 0), (x + 16, 1), (x + 16, 0)], "R")
+    g.oval(x, 10, 8, 7.4, "H")
+    g.rect(x - 7, 8, x + 3, 15, "S")
+    g.rect(x + 3, 9, x + 3, 15, "s")
+    g.dots([(x - 7, 8), (x - 6, 8), (x + 2, 8), (x + 3, 8), (x - 7, 15), (x + 5, 15), (x + 5, 14)], "H")
+    g.rect(x - 9, 9, x - 4, 13, "G")                                     # glasses, full of the light
+    g.rect(x - 2, 9, x + 3, 13, "G")
+    g.dot(x - 3, 10, "G")
+    for ex in (x - 8, x - 1):
+        g.rect(ex, 10, ex + 3, 12, "p" if pose == "blink" else "P")
+        if pose != "blink":
+            g.dots([(ex, 10), (ex + 1, 10)], "H")
+    if pose in ("strike", "windup"):
+        g.rect(x - 5, 15, x - 2, 17, "K")
+    elif pose == "hurt":
+        g.dots([(x - 5, 16), (x - 4, 15), (x - 3, 15), (x - 2, 16)], "K")
+    else:                                                                # the same kind smile
+        g.dots([(x - 6, 15), (x - 5, 16), (x - 4, 16), (x - 3, 16), (x - 2, 15)], "K")
+    # arms
+    if pose == "windup":
+        g.path([(31, 20), (37, 14), (35, 8)], "V", 4)
+        g.rect(33, 5, 36, 8, "S")
+        g.path([(17, 20), (10, 18), (5, 12)], "V", 4)
+        g.rect(3, 9, 6, 12, "S")
+    elif pose == "strike":
+        g.path([(18, 20), (12, 21), (8, 20)], "V", 4)
+        g.rect(4, 20, 8, 23, "S")
+        g.path([(31, 20), (38, 25), (42, 22)], "V", 4)
+        g.rect(43, 20, 46, 23, "S")
+    else:
+        sx = 9 if pose != "hurt" else 9
+        g.path([(17, 20), (13, 25), (sx + 2, 25)], "V", 4)
+        g.rect(sx - 1, 24, sx + 3, 27, "S")
+        g.path([(31, 20), (37, 25), (39, 20 + f // 2)], "V", 4)          # the other held out, palm up
+        g.rect(39, 16 + f // 2, 43, 18 + f // 2, "S")
+    g.core(hx, hy - 5, 4 if pose in ("windup", "strike") else 3)
+    return _finish(g, 40, 2)
+
+
 FOES = {
     "scarecrow": scarecrow, "hound": hound, "bellringer": bellringer, "colossus": colossus,
     "ink_wraith": ink_wraith, "paper_moth": paper_moth, "chained_tome": chained_tome,
     "archivist": archivist, "court_knight": court_knight, "mirror_jester": mirror_jester,
-    "executioner": executioner, "queen": queen,
+    "executioner": executioner, "queen": queen, "odile": odile,
 }

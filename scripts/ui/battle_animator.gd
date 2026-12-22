@@ -23,6 +23,7 @@ const HERO_STYLE := {
 	"hexer": {"move": "cast", "fx": ["fire"], "bolt": "bolt_fire"},
 	"runesmith": {"move": "hop", "fx": ["impact_rune"], "time": 0.26, "heavy": true},
 	"echo": {"move": "echo", "fx": ["impact_arcane"]},
+	"lesson": {"move": "hop", "fx": ["impact_rune"], "time": 0.24}, # done by whoever is standing
 }
 ## Same for foes. "debris" is what flies off them when they're hit.
 const FOE_STYLE := {
@@ -38,6 +39,7 @@ const FOE_STYLE := {
 	"mirror_jester": {"move": "cast", "fx": "impact", "bolt": "knife"},
 	"executioner": {"move": "dash", "fx": "slash_foe", "heavy": true},
 	"queen": {"move": "cast", "fx": "impact_arcane", "bolt": "bolt_arcane"},
+	"odile": {"move": "cast", "fx": "impact_arcane", "bolt": "bolt_arcane", "debris": "paper"},
 }
 const EFFECT_FX := {
 	"block": "shield", "heal": "heal", "strength": "buff", "taunt": "buff", "expose": "debuff",
@@ -150,7 +152,10 @@ func _on_card(e: Dictionary) -> void:
 	if card.owner_id == "echo":
 		await _summon(card.id.trim_prefix("echo_"))
 		return
-	_attacker = heroes[card.owner_id]
+	if card.owner_id == "lesson":
+		_attacker = heroes[heroes.keys().filter(func(id): return e["units"][id].is_alive())[0]]
+	else:
+		_attacker = heroes[card.owner_id]
 	_attacker.z_index = 5
 	if not attacks:
 		_attacker.set_pose("cast")

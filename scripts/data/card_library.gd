@@ -132,11 +132,12 @@ const CARDS := {
 }
 
 
-static func make(id: String, upgraded: bool = false) -> CardDef:
+## A `lesson` is a card Odile taught the party before she turned on them. It no longer needs her.
+static func make(id: String, upgraded := false, lesson := false) -> CardDef:
 	var d: Dictionary = CARDS[id]
 	var c := CardDef.new()
 	c.id = id
-	c.owner_id = d["owner"]
+	c.owner_id = "lesson" if lesson else d["owner"]
 	c.upgraded = upgraded
 	c.name = d["name"] + ("+" if upgraded else "")
 	c.cost = d["up_cost"] if upgraded and d.has("up_cost") else d["cost"]

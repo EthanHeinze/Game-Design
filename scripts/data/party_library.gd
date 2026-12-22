@@ -47,7 +47,7 @@ const TRAITS := {
 }
 
 
-## Works for the pretend owners "echo" and "curse" too.
+## Works for the pretend owners "echo", "lesson" and "curse" too.
 static func member_name(id: String) -> String:
 	if MEMBERS.has(id):
 		return MEMBERS[id]["name"]

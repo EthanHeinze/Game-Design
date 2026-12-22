@@ -122,11 +122,16 @@ func _play_run() -> void:
 		var room := run.enter(lane)
 		match room["type"]:
 			"fight", "elite", "boss":
-				if not await _fight(room):
+				var won := await _fight(room)
+				if won and room["id"] == "queen":
+					await _reveal()
+					room = {"type": "boss", "id": "odile"}
+					won = await _fight(room)
+				if not won:
 					RunState.delete_save()
 					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Try again", "defeat")
 					return
-				if room["id"] == "queen":
+				if room["id"] == "odile":
 					await _finale()
 					return
 				if room["type"] == "boss":
@@ -145,8 +150,8 @@ func _fight(room: Dictionary) -> bool:
 	ui.start(combat)
 	if not await ui.finished:
 		return false
-	if room["id"] == "queen":
-		return true
+	if room["id"] in ["queen", "odile"]:
+		return true # neither leaves a spirit; the story goes straight on
 	_note_shown()
 	var earned := run.finish_fight(combat, room["type"])
 	for m in run.members:
@@ -166,12 +171,28 @@ func _end_act() -> void:
 	run.next_act()
 	if run.act == 1:
 		await _recruit_screen()
+	elif run.act == 2:
+		await _last_page_screen()
+
+
+## The Queen is beaten, and the party finds out who cast the spell.
+func _reveal() -> void:
+	var kept := run.traitor_is_here()
+	var who := _stand_in_name() if kept else ""
+	await _story(Story.REVEAL_QUEEN, "What the Queen remembers", "sprites/queen")
+	await _story(Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT, "Odile", "sprites/mender", "\"Odile?\"", "encounter")
+	await _story(Story.REVEAL_WHY, "The one who cast it", "sprites/odile", "Continue", "rage")
+	run.traitor_turns()
+	var text := Story.REVEAL_TEAM_KEPT if kept else Story.REVEAL_TEAM_LEFT
+	var rules := Story.REVEAL_TEAM_KEPT_RULES if kept else Story.REVEAL_TEAM_LEFT_RULES
+	await _story("%s\n\n%s" % [text.format({"who": who}), rules.format({"who": who})],
+		"The last of you", "", "Stop her", "recruit" if kept else "page")
 
 
 func _finale() -> void:
 	RunState.delete_save()
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
-	await _story(ending["text"], ending["name"], "sprites/queen", "Continue", "release")
+	await _story(ending["text"], ending["name"], ending["art"], "Continue", "release")
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
 		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], "icons/star", "Back to the title")
 
@@ -383,12 +404,12 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	var options := Kit.hbox(24, true)
 	content.add_child(options)
 	options.add_child(Kit.choice("Release them",
-		"They're free. The party heals %d and you choose a card for one of your own. This spirit will stand with you against the Queen." % RunState.RELEASE_HEAL,
+		"They're free. The party heals %d and you choose a card for one of your own. This spirit will stand with you at the very end." % RunState.RELEASE_HEAL,
 		_choose("release"), 460, true, "release"))
 	var echo_side := Kit.hbox(14)
 	options.add_child(echo_side)
 	echo_side.add_child(Kit.choice("Bind them",
-		"Keep their power as this Echo, a card nobody has to be standing to play. The Queen grows stronger with every spirit you hold.",
+		"Keep their power as this Echo, a card nobody has to be standing to play. The spell grows stronger with every spirit you hold.",
 		_choose("bind"), 400, true, "bind"))
 	var echo_card := CardView.new().setup(CardLibrary.make(foe["echo"]))
 	echo_side.add_child(echo_card)
@@ -447,6 +468,24 @@ func _recruit_screen() -> void:
 			"%s\n\n%s" % [info["pitch"], info["style"]], _choose(id), 420, true, "recruit"))
 		row.add_child(h)
 	run.recruit(await chosen)
+
+
+func _stand_in_name() -> String:
+	return PartyLibrary.MEMBERS[run.stand_in()]["person"]
+
+
+## Before act 3, the player can leave Odile behind. Either way the party has four people in the
+## last fight: see RunState.leave_traitor() and traitor_turns().
+func _last_page_screen() -> void:
+	var who := {"who": _stand_in_name()}
+	var v := _tale_frame("Two Readings", "sprites/%s" % run.stand_in(), Story.LAST_PAGE_TEXT.format(who))
+	for option in [Story.LAST_PAGE_KEEP, Story.LAST_PAGE_LEAVE]:
+		v.add_child(Kit.choice(option["label"], option["hint"].format(who), _choose(option), 700))
+	Sfx.play("encounter")
+	var pick: Dictionary = await chosen
+	if pick == Story.LAST_PAGE_LEAVE:
+		run.leave_traitor()
+	await _tale_result("Two Readings", "sprites/mender", pick["result"])
 
 
 # ------------------------------------------------------------------ rest, shop, events
@@ -513,17 +552,15 @@ func _shop_screen() -> void:
 
 func _event_screen(id: String) -> void:
 	var event: Dictionary = Story.EVENTS[id]
-	var v := _event_frame(id, event["text"])
+	var art: String = Story.EVENT_ART[id]
+	var v := _tale_frame(event["name"], art, event["text"])
 	for option in event["options"]:
 		v.add_child(Kit.choice(option["label"], option["hint"], _choose(option), 700,
 			run.silver >= option.get("needs_silver", 0)))
+	Sfx.play("encounter")
 	var option: Dictionary = await chosen
 	var screens := run.apply_ops(option["ops"])
-	v = _event_frame(id, option["result"], true)
-	var next := Kit.button("Continue", _choose(true))
-	next.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(next)
-	await chosen
+	await _tale_result(event["name"], art, option["result"])
 	for s in screens:
 		match s:
 			"pick_upgrade": await _pick_upgrade(false)
@@ -532,21 +569,27 @@ func _event_screen(id: String) -> void:
 			"trait": await _trait_screen()
 
 
-func _event_frame(id: String, text: String, is_result := false) -> VBoxContainer:
+## Something that happens on the road: a picture beside words. Returns the column for the choices.
+func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	var content := _frame()
 	var h := Kit.hbox(36, true)
 	content.add_child(h)
-	var art: String = Story.EVENT_ART[id]
 	h.add_child(Kit.picture(art, 12 if art.begins_with("icons") else (4 if art.ends_with("jester") else 6)))
 	var v := Kit.vbox(12, true)
 	h.add_child(v)
-	v.add_child(Kit.label(Story.EVENTS[id]["name"], 34, Kit.GOLD))
+	v.add_child(Kit.label(title, 34, Kit.GOLD))
 	var words := Kit.prose(text, 22, 700)
 	v.add_child(words)
 	Motion.write_out(words)
-	if not is_result:
-		Sfx.play("encounter")
 	return v
+
+
+func _tale_result(title: String, art: String, text: String) -> void:
+	var v := _tale_frame(title, art, text)
+	var next := Kit.button("Continue", _choose(true))
+	next.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(next)
+	await chosen
 
 
 # ------------------------------------------------------------------ deck
@@ -591,7 +634,7 @@ func _card_grid(indices: Array, as_upgraded: bool, on_pick: Callable) -> Control
 	flow.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(flow)
 	for i in indices:
-		var view := CardView.new().setup(CardLibrary.make(run.deck[i]["id"], run.deck[i]["up"] or as_upgraded))
+		var view := CardView.new().setup(run.card(i, as_upgraded))
 		view.picked.connect(on_pick.bind(i))
 		flow.add_child(view)
 		# Only the cards on screen need to arrive; the rest are below the fold.

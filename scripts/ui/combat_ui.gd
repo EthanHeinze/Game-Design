@@ -1,7 +1,7 @@
 class_name CombatUI
 extends MarginContainer
 ## Combat screen: party on the left, enemy on the right, hand along the bottom,
-## battle log on the side. Emits `finished` once the fight is decided.
+## battle log on the side. BattleAnimator acts out the blows. Emits `finished` once the fight is decided.
 
 signal finished(won: bool)
 
@@ -12,9 +12,10 @@ var combat: CombatState
 
 var _party_box: HBoxContainer
 var _enemy_name: Label
-var _enemy_bar_slot: Control
+var _enemy_bar: ProgressBar
 var _enemy_status: Label
-var _enemy_sprite: TextureRect
+var _enemy_actor: Actor
+var _animator: BattleAnimator
 var _intent_name: Label
 var _intent_label: Label
 var _hand_box: HBoxContainer
@@ -24,8 +25,12 @@ var _end_turn_button: Button
 var _log_text: RichTextLabel
 ## Index in hand of a card waiting for the player to choose an ally, or -1.
 var _selected := -1
-var _shown_enemy_hp := -1
-var _shown_hp := {}
+## Everyone's numbers as currently shown, by id. Lags the rules while blows are acted out.
+var _shown := {}
+## Each member's widgets, by id: marker, panel, actor, name, bar, status.
+var _plates := {}
+## True from End Turn until the enemy has finished acting on screen.
+var _enemy_acting := false
 
 
 func start(p_combat: CombatState) -> void:
@@ -34,7 +39,8 @@ func start(p_combat: CombatState) -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		add_theme_constant_override("margin_" + side, 14)
 	_build_layout()
-	combat.changed.connect(_refresh)
+	combat.changed.connect(_on_changed)
+	combat.happened.connect(_animator.push)
 	combat.log_added.connect(func(text): _log_text.append_text(text + "\n"))
 	combat.combat_ended.connect(_on_combat_ended)
 	combat.start()
@@ -52,9 +58,13 @@ func _build_layout() -> void:
 	var field := HBoxContainer.new()
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(field)
+	_shown = {combat.enemy.id: combat.enemy.copy()}
 	_party_box = Kit.hbox(8)
 	_party_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	field.add_child(_party_box)
+	for u in combat.party:
+		_shown[u.id] = u.copy()
+		_party_box.add_child(_build_plate(u))
 	field.add_child(Kit.spacer())
 	field.add_child(_build_enemy())
 
@@ -85,6 +95,20 @@ func _build_layout() -> void:
 	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
 	log_v.add_child(_log_text)
 
+	_animator = BattleAnimator.new()
+	add_child(_animator)
+	var actors := {}
+	for id in _plates:
+		actors[id] = _plates[id]["actor"]
+	_animator.setup(actors, _enemy_actor, combat.enemy.id, root)
+	_animator.units_changed.connect(func(units):
+		_shown = units
+		_refresh_units())
+	_animator.synced.connect(_on_synced)
+	_animator.foe_moving.connect(func(move):
+		_intent_name.text = "%s!" % move
+		_intent_name.add_theme_color_override("font_color", Kit.DANGER))
+
 
 func _build_enemy() -> Control:
 	var v := Kit.vbox(4)
@@ -92,6 +116,7 @@ func _build_enemy() -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_END
 
 	var intent_panel := Kit.panel(Kit.PANEL_GOLD, 7)
+	intent_panel.z_index = 10 # stays readable over tall hats
 	v.add_child(intent_panel)
 	var iv := Kit.vbox(0)
 	intent_panel.add_child(iv)
@@ -101,61 +126,67 @@ func _build_enemy() -> Control:
 	_intent_label.add_theme_constant_override("line_spacing", 0)
 	iv.add_child(_intent_label)
 
-	_enemy_sprite = Kit.picture("sprites/%s" % combat.enemy.id, 5)
-	v.add_child(_enemy_sprite)
+	var headroom := Control.new()
+	headroom.custom_minimum_size.y = 24
+	v.add_child(headroom)
+	_enemy_actor = Actor.new().setup(combat.enemy.id, 5)
+	v.add_child(_enemy_actor)
 	_enemy_name = Kit.label(combat.enemy.display_name, 24, Kit.TEXT, true)
 	v.add_child(_enemy_name)
-	_enemy_bar_slot = CenterContainer.new()
-	v.add_child(_enemy_bar_slot)
+	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
+	v.add_child(_enemy_bar)
 	_enemy_status = Kit.label("", 18, Kit.BLUE, true)
 	v.add_child(_enemy_status)
 	return v
 
 
-func _unit_plate(u: Unit) -> Control:
+func _build_plate(u: Unit) -> Control:
 	var v := Kit.vbox(2)
 	v.custom_minimum_size = Vector2(150, 0)
-	var live := combat.phase == CombatState.Phase.PLAYER_TURN
-	var aimed := combat.threatened_member()
-	var attack := combat.intent_attack()
-	var in_danger: bool = live and u.is_alive() and not attack.is_empty() and (attack["target"] == "all" or u == aimed)
-	var choosing := _selected >= 0 and u.is_alive()
-
 	var marker := Kit.label(" ", 19, Kit.DANGER, true)
-	if choosing:
-		marker.text = "Choose"
-		marker.add_theme_color_override("font_color", Kit.GOLD)
-	elif in_danger:
-		marker.text = "Incoming %d" % combat.intent_damage(u)
 	v.add_child(marker)
-
-	var plate := Kit.panel(Kit.PANEL_GOLD if choosing else Kit.PANEL_ARCANE)
-	plate.gui_input.connect(func(event):
+	var panel := Kit.panel()
+	panel.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_on_ally_clicked(u))
-	plate.tooltip_text = _trait_text(u)
-	if choosing:
-		plate.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	v.add_child(plate)
+	panel.tooltip_text = _trait_text(u)
+	v.add_child(panel)
 	var inner := Kit.vbox(4)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_child(inner)
-	var sprite := Kit.picture("sprites/%s" % u.id, 4)
+	panel.add_child(inner)
+	var actor := Actor.new().setup(u.id, 4)
+	inner.add_child(actor)
 	if not u.is_alive():
-		sprite.modulate = Color(0.25, 0.22, 0.3)
-	inner.add_child(sprite)
-	inner.add_child(Kit.label(u.display_name if u.is_alive() else "%s (down)" % u.display_name, 19, Kit.TEXT, true))
-	inner.add_child(Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128))
-	var status := Kit.prose(_status_text(u), 16, 128, Kit.BLUE, true)
+		actor.set_pose("down")
+	var name_label := Kit.label(u.display_name, 19, Kit.TEXT, true)
+	inner.add_child(name_label)
+	var bar := Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128)
+	inner.add_child(bar)
+	var status := Kit.prose(" ", 16, 128, Kit.BLUE, true)
 	status.custom_minimum_size.y = 36
 	status.add_theme_constant_override("line_spacing", 0)
 	inner.add_child(status)
-
-	if _shown_hp.get(u.id, u.hp) > u.hp:
-		sprite.modulate = Color(1.0, 0.35, 0.35)
-		create_tween().tween_property(sprite, "modulate", Color.WHITE if u.is_alive() else Color(0.25, 0.22, 0.3), 0.45)
-	_shown_hp[u.id] = u.hp
+	_plates[u.id] = {"marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
 	return v
+
+
+func _refresh_plate(u: Unit) -> void:
+	var p: Dictionary = _plates[u.id]
+	var shown: Unit = _shown[u.id]
+	var live := combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting
+	var attack := combat.intent_attack()
+	var in_danger: bool = live and u.is_alive() and not attack.is_empty() \
+		and (attack["target"] == "all" or u == combat.threatened_member())
+	var choosing := _selected >= 0 and u.is_alive()
+
+	p["marker"].text = "Choose" if choosing else ("Incoming %d" % combat.intent_damage(u) if in_danger else " ")
+	p["marker"].add_theme_color_override("font_color", Kit.GOLD if choosing else Kit.DANGER)
+	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PANEL_GOLD if choosing else Kit.PANEL_ARCANE))
+	p["panel"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
+	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
+	p["name"].add_theme_color_override("font_color", Kit.TEXT if shown.is_alive() else Kit.DIM)
+	Kit.set_hp(p["bar"], shown.hp)
+	p["status"].text = _status_text(shown)
 
 
 func _status_text(u: Unit) -> String:
@@ -184,22 +215,39 @@ func _trait_text(u: Unit) -> String:
 
 # ------------------------------------------------------------------ refresh
 
-func _refresh() -> void:
-	var e := combat.enemy
-	Kit.clear(_enemy_bar_slot)
-	_enemy_bar_slot.add_child(Kit.hp_bar(e.hp, e.max_hp, FOE_COLOR, 290))
-	_enemy_status.text = _status_text(e)
-	if _shown_enemy_hp > e.hp:
-		_show_hit(_shown_enemy_hp - e.hp)
-	_shown_enemy_hp = e.hp
-	_intent_name.text = "Next: %s" % combat.current_intent()["name"]
-	_intent_label.text = _intent_text()
+## The rules moved on. Cards and Energy update at once; people wait until the blows have landed.
+func _on_changed() -> void:
+	if not _enemy_acting:
+		_refresh_controls()
+	_animator.sync("turn" if _enemy_acting else "card")
 
-	Kit.clear(_party_box)
+
+func _on_synced(what: String) -> void:
+	if what == "turn":
+		_enemy_acting = false
+		_refresh_controls()
+	elif _animator.has_more():
+		return # a later sync will bring the newest numbers
+	_shown = {combat.enemy.id: combat.enemy.copy()}
 	for u in combat.party:
-		_party_box.add_child(_unit_plate(u))
-	_refresh_hand()
+		_shown[u.id] = u.copy()
+	_refresh_units()
 
+
+func _refresh_units() -> void:
+	var e: Unit = _shown[combat.enemy.id]
+	Kit.set_hp(_enemy_bar, e.hp)
+	_enemy_status.text = _status_text(e)
+	if not _enemy_acting:
+		_intent_name.text = "Next: %s" % combat.current_intent()["name"]
+		_intent_name.add_theme_color_override("font_color", Kit.GOLD)
+		_intent_label.text = _intent_text()
+	for u in combat.party:
+		_refresh_plate(u)
+
+
+func _refresh_controls() -> void:
+	_refresh_hand()
 	_energy_label.text = "Energy %d/%d" % [combat.energy, CombatState.MAX_ENERGY]
 	var last := ""
 	if combat.last_owner_id != "":
@@ -210,7 +258,7 @@ func _refresh() -> void:
 	if _selected >= 0:
 		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
 		_piles_label.add_theme_color_override("font_color", Kit.GOLD)
-	_end_turn_button.disabled = combat.phase != CombatState.Phase.PLAYER_TURN
+	_end_turn_button.disabled = _enemy_acting or combat.phase != CombatState.Phase.PLAYER_TURN
 
 
 func _refresh_hand() -> void:
@@ -250,30 +298,19 @@ func _intent_text() -> String:
 	return ", ".join(bits)
 
 
-func _show_hit(amount: int) -> void:
-	_enemy_sprite.modulate = Color(1.0, 0.5, 0.5)
-	create_tween().tween_property(_enemy_sprite, "modulate", Color.WHITE, 0.3)
-	var pop := Kit.label("-%d" % amount, 41, Kit.GOLD)
-	pop.position = Vector2(randf_range(60, 100), 50)
-	_enemy_sprite.add_child(pop)
-	var tw := create_tween()
-	tw.tween_property(pop, "position:y", 0.0, 0.7)
-	tw.parallel().tween_property(pop, "modulate:a", 0.0, 0.7).set_delay(0.25)
-	tw.tween_callback(pop.queue_free)
-
-
 # ------------------------------------------------------------------ events
 
 func _on_card_picked(index: int) -> void:
-	if index == _selected:
-		_selected = -1
-		_refresh()
-	elif combat.hand[index].needs_ally() and combat.living_party().size() > 1:
-		_selected = index
-		_refresh()
+	if _enemy_acting:
+		return
+	if index == _selected or (combat.hand[index].needs_ally() and combat.living_party().size() > 1):
+		_selected = -1 if index == _selected else index
+		_refresh_controls()
+		_refresh_units()
 	else:
 		_selected = -1
 		combat.play_card(index)
+		_refresh_units()
 
 
 func _on_ally_clicked(u: Unit) -> void:
@@ -282,13 +319,24 @@ func _on_ally_clicked(u: Unit) -> void:
 	var index := _selected
 	_selected = -1
 	combat.play_card(index, u.id)
+	_refresh_units()
 
 
 func _on_end_turn() -> void:
+	if _enemy_acting:
+		return
 	_selected = -1
+	_enemy_acting = true
+	Kit.clear(_hand_box)
+	_end_turn_button.disabled = true
 	combat.end_turn()
+	_refresh_units()
 
 
 func _on_combat_ended(won: bool) -> void:
-	await get_tree().create_timer(1.0).timeout
+	if _animator.is_busy():
+		await _animator.drained
+	var pause := create_tween()
+	pause.tween_interval(0.5)
+	await pause.finished
 	finished.emit(won)

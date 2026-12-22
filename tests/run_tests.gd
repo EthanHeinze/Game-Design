@@ -20,6 +20,8 @@ func _init() -> void:
 	test_fades()
 	test_win_and_loss()
 	test_queen_phases()
+	test_told_events()
+	test_art()
 	test_content()
 	test_map()
 	test_run_flow()
@@ -189,6 +191,43 @@ func test_queen_phases() -> void:
 	c.enemy.hp = 60
 	c.end_turn()
 	check(c.second_phase and c.current_intent()["name"] == "Grief", "second phase at half HP")
+
+
+## The animator relies on these: right order, and numbers frozen at the time of each blow.
+func test_told_events() -> void:
+	print("told events")
+	var c := new_combat()
+	var told := []
+	c.happened.connect(func(e): told.append(e))
+	var hp := c.enemy.hp
+	play(c, "twin_cut")
+	check(told.map(func(e): return e["type"]) == ["card", "strike", "strike"], "a card tells its play, then each hit")
+	check(told[1]["units"]["colossus"].hp == hp - 4 and told[2]["units"]["colossus"].hp == hp - 8, "each hit has its own snapshot")
+	told.clear()
+	var victim := c.threatened_member()
+	victim.hp = 1
+	victim.block = 3
+	c.end_turn()
+	var hits := told.filter(func(e): return e["type"] == "hit")
+	check(told[0]["type"] == "intent" and hits.size() == 1, "the enemy tells its move, then the hit")
+	check(hits[0]["target"] == victim.id and hits[0]["lost"] == 1 and hits[0]["blocked"] == 3, "overkill isn't counted as blocked")
+
+
+## Every fighter needs a pose strip and an attack style, and every effect a picture.
+func test_art() -> void:
+	print("art")
+	var ids := PartyLibrary.MEMBERS.keys() + FoeLibrary.FOES.keys()
+	check(ids.all(func(id): return ResourceLoader.exists("res://assets/sprites/poses/%s.png" % id)), "everyone has poses")
+	check(PartyLibrary.MEMBERS.keys().all(func(id): return BattleAnimator.HERO_STYLE.has(id)), "every member has an attack style")
+	check(FoeLibrary.FOES.keys().all(func(id): return BattleAnimator.FOE_STYLE.has(id)), "every foe has an attack style")
+	var fx := BattleAnimator.EFFECT_FX.values()
+	for style in BattleAnimator.HERO_STYLE.values():
+		fx.append_array(style["fx"] + ([style["bolt"]] if style.has("bolt") else []))
+	for style in BattleAnimator.FOE_STYLE.values():
+		for key in ["fx", "bolt", "debris"]:
+			if style.has(key):
+				fx.append(style[key])
+	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.png" % f)), "every effect has a picture")
 
 
 func test_content() -> void:

@@ -70,5 +70,5 @@ we want. A thoughtful player should do better. Treat this as "not broken", not a
 
 - Fights with more than one enemy
 - Unique art per card
-- Sound and music, attack animations
+- Sound and music
 - Something that carries over between campaigns

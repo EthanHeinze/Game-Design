@@ -23,6 +23,14 @@ func _init(p_id: String, p_name: String, p_max_hp: int) -> void:
 	hp = p_max_hp
 
 
+## A snapshot for the screen to show while the rules have already moved on.
+func copy() -> Unit:
+	var u := Unit.new(id, display_name, max_hp)
+	for key in ["hp", "block", "strength", "burn", "exposed", "weakened", "taunting", "traits"]:
+		u.set(key, get(key))
+	return u
+
+
 func is_alive() -> bool:
 	return hp > 0
 

@@ -368,9 +368,7 @@ func _title_screen() -> void:
 			b.custom_minimum_size.y = 56
 			b.add_theme_font_size_override("font_size", 23)
 		buttons.position = Vector2(72, 676 - 68 * buttons.get_child_count())
-		var corner := Kit.settings_button()
-		_host.add_child(corner)
-		corner.position = Vector2(1280 - 20 - corner.custom_minimum_size.x, 20)
+		_settings_corner()
 		_arrive(v)
 		_arrive(buttons)
 		match await chosen:
@@ -436,6 +434,7 @@ func _cast_page(text: String) -> void:
 	v.add_child(_gap(10))
 	var b := Kit.button("Continue", _choose(true), 200)
 	v.add_child(b)
+	_settings_corner()
 	await chosen
 
 
@@ -461,7 +460,15 @@ func _choice_page(text: String, title: String, button: String) -> void:
 	v.add_child(Kit.button(button, _choose(true), 200))
 	Motion.enter(p, 0.0, Vector2(0, 26), 0.97)
 	Motion.enter_each(row.get_children(), 0.15)
+	_settings_corner()
 	await chosen
+
+
+## The settings, in the top right corner of a screen that has no top bar.
+func _settings_corner() -> void:
+	var corner := Kit.settings_button()
+	_host.add_child(corner)
+	corner.position = Vector2(1280 - 20 - corner.custom_minimum_size.x, 20)
 
 
 func _gap(tall: float) -> Control:
@@ -528,6 +535,7 @@ func _story(text: String, title: String, art := "", button := "Continue", sound 
 	var b := Kit.button(button, _choose(true), 200)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(b)
+	_settings_corner()
 	await chosen
 
 

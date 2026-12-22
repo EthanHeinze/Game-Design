@@ -201,7 +201,7 @@ func _build_plate(u: Unit) -> Control:
 	inner.add_child(row)
 	var icons := {}
 	for id in u.items:
-		icons[id] = Kit.picture("items/%s" % id, 2)
+		icons[id] = Kit.item_icon(id, 2)
 		row.add_child(icons[id])
 	_plates[u.id] = {"items": icons, "marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
 	return v

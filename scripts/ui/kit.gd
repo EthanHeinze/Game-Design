@@ -139,6 +139,14 @@ static func picture(path: String, scale_factor: int) -> TextureRect:
 	return t
 
 
+## A passive item's picture. Hovering over it says what the item does.
+static func item_icon(id: String, scale_factor: int) -> TextureRect:
+	var t := picture("items/%s" % id, scale_factor)
+	t.mouse_filter = Control.MOUSE_FILTER_PASS # clicks still reach the panel behind
+	t.tooltip_text = "%s\n%s\n\"%s\"" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id), ItemLibrary.ITEMS[id]["lore"].replace("\"", "")]
+	return t
+
+
 static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false

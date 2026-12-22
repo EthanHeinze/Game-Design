@@ -291,7 +291,7 @@ func _party_strip() -> Control:
 		v.add_child(Kit.prose(", ".join(traits) if not traits.is_empty() else "No traits yet", 16, 172, Kit.DIM))
 		var items := Kit.hbox(6)
 		for id in m["items"]:
-			items.add_child(Kit.picture("items/%s" % id, 2))
+			items.add_child(Kit.item_icon(id, 2))
 		v.add_child(items)
 		p.tooltip_text = _hero_notes(m)
 		p.gui_input.connect(func(event):
@@ -570,7 +570,7 @@ func _item_screen() -> void:
 	for id in choices:
 		var item: Dictionary = ItemLibrary.ITEMS[id]
 		var v := Kit.vbox(10)
-		v.add_child(Kit.picture("items/%s" % id, 8))
+		v.add_child(Kit.item_icon(id, 8))
 		v.add_child(Kit.choice("%s: %s" % [PartyLibrary.MEMBERS[ItemLibrary.owner_of(id)]["person"], item["name"]],
 			"%s\n\n%s" % [ItemLibrary.describe(id), item["lore"]], _choose(id), 360, true, "level_up"))
 		row.add_child(v)
@@ -645,7 +645,7 @@ func _shop_screen() -> void:
 		if item != "":
 			var afford := run.silver >= RunState.PRICE_ITEM
 			var v := Kit.vbox(8, true)
-			v.add_child(Kit.picture("items/%s" % item, 4))
+			v.add_child(Kit.item_icon(item, 4))
 			v.add_child(Kit.choice("%s, for %s" % [ItemLibrary.ITEMS[item]["name"], PartyLibrary.MEMBERS[ItemLibrary.owner_of(item)]["person"]],
 				ItemLibrary.describe(item), _choose("item"), 330, afford, "level_up"))
 			v.add_child(Kit.label("%d silver" % RunState.PRICE_ITEM, 23, Kit.GOLD if afford else Kit.DANGER, true))
@@ -802,7 +802,7 @@ func _show_party() -> void:
 			lines.add_child(Kit.prose("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]], 19, 460, Kit.DIM))
 		for id in m["items"]:
 			var item := Kit.hbox(8)
-			item.add_child(Kit.picture("items/%s" % id, 2))
+			item.add_child(Kit.item_icon(id, 2))
 			item.add_child(Kit.prose("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)], 19, 424))
 			lines.add_child(item)
 	v.add_child(Kit.button("Close", _close_overlay.bind(FADE), 170, "deck_close"))

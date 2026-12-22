@@ -17,6 +17,7 @@ window/stretch/mode="canvas_items"
 [gui]
 
 theme/custom_font="res://assets/fonts/Jersey15.ttf"
+timers/tooltip_delay_sec=0.2
 
 [importer_defaults]
 

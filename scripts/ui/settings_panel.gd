@@ -70,6 +70,7 @@ func _fill() -> void:
 	else:
 		_row("Full screen", "This page doesn't allow it. Pressing F11 may, on a computer.", null)
 	_row("Sound", "", _slider(Settings.volume, func(v): Settings.volume = v, "confirm"))
+	_row("Music", "", _slider(Settings.volume_music, func(v): Settings.volume_music = v))
 	_row("Fights", "", _slider(Settings.volume_fights, func(v): Settings.volume_fights = v, "fx_slash"))
 	_row("Cards and menus", "", _slider(Settings.volume_menus, func(v): Settings.volume_menus = v, "card_play"))
 	_row("Fight speed", "", _pick(Settings.SPEEDS.keys(), Settings.speed, func(to): Settings.speed = to))
@@ -135,7 +136,8 @@ func _pick(names: Array, chosen: String, change: Callable) -> Control:
 	return row
 
 
-func _slider(at: float, change: Callable, sample: String) -> Control:
+## `sample` is a sound to judge the level by. Music needs none, because it is already playing.
+func _slider(at: float, change: Callable, sample := "") -> Control:
 	var row := Kit.hbox(12)
 	row.custom_minimum_size.x = WIDE
 	var s := HSlider.new()
@@ -170,7 +172,8 @@ func _slider(at: float, change: Callable, sample: String) -> Control:
 	# Hear it once it is let go, not at every step on the way.
 	s.drag_ended.connect(func(_moved):
 		Settings.write()
-		Sfx.play(sample))
+		if sample != "":
+			Sfx.play(sample))
 	row.add_child(s)
 	row.add_child(number)
 	return row

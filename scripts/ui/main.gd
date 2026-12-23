@@ -10,6 +10,8 @@ const FINISH := preload("res://shaders/finish.gdshader")
 const ACT_PLACES := ["fields", "archive", "crown"]
 const FADE := 0.16
 const NO_ART := "none"
+## Only the harp and one voice of the title music, for the campfire and for remembering somebody.
+const QUIET := {"quiet": 1.0}
 
 const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards. While anybody is down, you are always dealt at least one card you can play, unless %d or more Forgotten cards are in your hand.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the princess for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next." % CombatState.FORGOTTEN_LIMIT
 
@@ -40,6 +42,7 @@ func _ready() -> void:
 		Settings.set_fullscreen(true)
 	kingdom = Kingdom.load_kingdom()
 	add_child(Sfx.new())
+	add_child(Music.new())
 	_place = Place.new()
 	add_child(_place)
 	_host = _layer()
@@ -217,6 +220,7 @@ func _end_act() -> void:
 ## The Queen is beaten, and the party finds out who cast the spell.
 func _reveal() -> void:
 	_place.go("rite")
+	Music.play("boss", {"pulse": 0.7})
 	var kept := run.traitor_is_here()
 	var fought := not run.member(RunState.TRAITOR).is_empty() # not just waiting at camp
 	var who := _stand_in_name() if fought else ""
@@ -235,6 +239,7 @@ func _finale() -> void:
 	kingdom.end_campaign(run.ending())
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
 	_place.go(ending["place"])
+	Music.play("title", {} if ending["place"] == "dawn" else QUIET)
 	await _story(ending["text"], ending["name"], NO_ART, "Continue", "release")
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
 		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], NO_ART, "Continue")
@@ -247,6 +252,10 @@ func _finale() -> void:
 ## than where the act happens.
 func _frame(show_party := true, refresh := false, place := "") -> VBoxContainer:
 	_place.go(place if place != "" else ACT_PLACES[run.act])
+	if place == "camp":
+		Music.play("title", QUIET)
+	else:
+		Music.play("road")
 	var had_chrome := not _chrome.is_empty()
 	_new_screen(true)
 	if not refresh:
@@ -361,6 +370,7 @@ func _title_screen() -> String:
 	while true:
 		_new_screen()
 		_place.go("title")
+		Music.play("title")
 		# The name goes in the open sky, and the buttons on the grass below it.
 		var v := Kit.vbox(4)
 		v.position = Vector2(64, 54)
@@ -406,6 +416,7 @@ func _begin() -> void:
 	var seen := kingdom.home_count() > 0 or not kingdom.endings.is_empty() or not kingdom.echoes.is_empty()
 	if not seen or await _again_page():
 		_place.go("valley")
+		Music.play("title", QUIET)
 		for page in Story.INTRO:
 			await _intro_page(page)
 	var rng := RandomNumberGenerator.new()
@@ -433,6 +444,7 @@ func _again_page() -> bool:
 func _gate_screen(neighbours: Array, echo: String) -> Array:
 	_new_screen()
 	_place.go(Rosemere.light(kingdom.awake_count(), kingdom.total()))
+	Music.play("town", Music.town_layers(float(kingdom.awake_count()) / kingdom.total()))
 	Sfx.play("whoosh")
 	var gate := RosemereGate.new().setup(neighbours, echo)
 	gate.set_out.connect(func(taken): chosen.emit(taken))
@@ -654,6 +666,7 @@ func _wakes_anyway(foe_id: String, person: Dictionary) -> bool:
 func _spirit_screen(foe_id: String, earned: int, person := {}, reached := false) -> String:
 	var foe: Dictionary = FoeLibrary.FOES[foe_id]
 	var content := _frame()
+	Music.play("title", QUIET)
 	var sheet := Kit.panel(Kit.FRAME, 14)
 	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(sheet)

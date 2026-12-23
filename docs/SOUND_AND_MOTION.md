@@ -14,6 +14,30 @@
   don't work there, so any echo is baked into the file.
 - Hover sounds are skipped on touchscreens, where every tap would otherwise play two.
 
+## Music
+
+- Every note is original. The score is `tools/music/songs.py`, and `tools/gen_music.py` plays it with the recordings of
+  the VSCO 2 orchestra (public domain, CC0) and writes `assets/music/<song>_<layer>.ogg`. The game holds none of the
+  recordings themselves. How to run it is at the top of that file.
+- One tune runs through all of it: Marigold's, a step up and then a long fall. It is whole on the title screen, walks on the
+  road, hurries in a minor key in fights, and becomes a waltz for the bosses.
+- `Music.play("fight", {"pulse": 1.0})` picks the song and how loud each layer is. All of a song's layers play all the time;
+  only their loudness changes.
+
+| Song | Where | Layers |
+|---|---|---|
+| `title` | title screen, good endings; only `quiet` at the campfire, in the opening, and when somebody remembers who they were | `quiet`, `full` |
+| `road` | map, shop, events, rewards | `all` |
+| `fight` | fights | `pulse` always, `tune` from turn 2, `drive` as the enemy weakens or the fight drags on, `peril` when a hero may fall |
+| `boss` | the three bosses and the last fight | `pulse`, `tune`, `fury` |
+| `town` | Rosemere | `asleep` always, `stirring` and `awake` as more people wake up |
+
+- **Web:** all layers go to the browser's mixer as whole sounds, started in the same frame. We tried Divisi, which mixes in the
+  game: on the web it went silent for a moment whenever a frame took long, and its clock fell behind. The page unpacks the
+  files in the background (`gameMusic` in `tools/patch_web_html.py`) and lets the browser loop them. Without that patch the
+  music still plays, but the game pauses briefly when a song is first needed.
+- The files are imported as "keep", because the game reads them itself.
+
 ## Motion
 
 - `Motion` changes only where a control is drawn, never its layout or where it can be clicked. That is what
@@ -30,7 +54,7 @@
 The cog on every screen (or Escape) opens `scripts/ui/settings_panel.gd`. What was chosen is in
 `scripts/ui/settings.gd` and is kept in `user://settings.cfg`.
 
-- **Sound:** one level for everything, one for fights and one for cards and menus. `Sfx.FIGHTS` says which is which.
+- **Sound:** one level for everything, one for music, one for fights and one for cards and menus. `Sfx.FIGHTS` says which is which.
 - **Full screen:** a browser only allows it after a click, some pages don't allow it, and an iPhone never does. The
   panel says so when that is the case. The desktop game remembers it, and F11 works there too.
 - **Fight speed** divides every beat in `BattleAnimator`. New animations must time themselves with `_beat()` or `_wait()`.

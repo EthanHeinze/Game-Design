@@ -36,6 +36,7 @@ func _rules() -> void:
 	test_traitor()
 	test_told_events()
 	test_art()
+	test_music()
 	test_content()
 	test_map()
 	test_run_flow()
@@ -496,6 +497,28 @@ func test_art() -> void:
 			if style.has(key):
 				fx.append(style[key])
 	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.webp" % f)), "every effect has a picture")
+
+
+func test_music() -> void:
+	print("music")
+	for song in Music.SONGS:
+		var lengths := {}
+		for layer in Music.SONGS[song]:
+			var file: String = Music.FOLDER % [song, layer]
+			var stream := AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(file)) if FileAccess.file_exists(file) else null
+			lengths[stream.get_length() if stream != null else 0.0] = true
+		check(lengths.size() == 1 and lengths.keys()[0] > 30.0, "%s: every layer is there, and they are equally long" % song)
+	var calm := Music.fight_layers(false, 1, 0.0, 1.0, false, false)
+	check(calm["pulse"] == 1.0 and calm["tune"] == 0.0 and calm["drive"] == 0.0 and calm["peril"] == 0.0, "a fight starts with one layer")
+	check(Music.fight_layers(false, 2, 0.0, 1.0, false, false)["tune"] == 1.0, "the tune comes in on the second turn")
+	check(Music.fight_layers(false, 2, 0.6, 1.0, false, false)["drive"] == 1.0, "the drums come in once the enemy is hurt")
+	check(Music.fight_layers(false, 2, 0.0, 0.15, false, false)["peril"] == 1.0, "danger is heard when a hero is close to falling")
+	check(Music.fight_layers(true, 1, 0.0, 1.0, false, true)["fury"] == 1.0, "a boss in its second phase gets everything")
+	for song in ["fight", "boss"]:
+		var all: Array = Music.fight_layers(song == "boss", 1, 0.0, 1.0, false, false).keys()
+		check(all == Music.SONGS[song], "%s: every layer has its moment" % song)
+	check(Music.town_layers(0.0) == {"asleep": 1.0, "stirring": 0.0, "awake": 0.0}, "a sleeping Rosemere is almost silent")
+	check(Music.town_layers(1.0)["awake"] == 1.0, "and an awake one is not")
 
 
 func test_content() -> void:

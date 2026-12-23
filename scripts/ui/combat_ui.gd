@@ -618,6 +618,21 @@ func _refresh_units() -> void:
 			_show_still()
 	for u in combat.party:
 		_refresh_plate(u)
+	_refresh_music()
+
+
+## The music follows what is on screen, not the rules, which may be ahead of it.
+func _refresh_music() -> void:
+	if combat.reached and not _waking and combat.current_intent() == CombatState.STILL:
+		Music.play("title", {"quiet": 1.0}) # they have remembered who they are
+		return
+	var e: Unit = _shown[combat.enemy.id]
+	var worst := 1.0
+	for u in combat.party:
+		worst = minf(worst, float(_shown[u.id].hp) / _shown[u.id].max_hp)
+	var boss: bool = combat.foe["tier"] in ["boss", "final"]
+	Music.play("boss" if boss else "fight",
+		Music.fight_layers(boss, combat.turn, 1.0 - float(e.hp) / e.max_hp, worst, worst <= 0.0, combat.second_phase))
 
 
 func _refresh_controls() -> void:
@@ -965,6 +980,8 @@ func _on_end_turn() -> void:
 func _on_combat_ended(won: bool) -> void:
 	if _animator.is_busy():
 		await _animator.drained
+	if Music.song() != "title":
+		Music.hush()
 	var pause := create_tween()
 	pause.tween_interval(0.5)
 	await pause.finished

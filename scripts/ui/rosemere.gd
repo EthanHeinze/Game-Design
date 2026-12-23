@@ -152,6 +152,7 @@ func _furnish() -> void:
 
 func _show_count() -> void:
 	var states := _shown.values()
+	Music.play("town", Music.town_layers(float(states.count("awake")) / states.size()))
 	_count.text = "%d home, %d awake" % [states.size() - states.count("away"), states.count("awake")]
 
 

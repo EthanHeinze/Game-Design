@@ -26,6 +26,7 @@ anything from any film or game.
 | `archive` | Act 2 | Green light through tall windows, over water |
 | `crown` | Act 3 | Sunset over the city |
 | `rite` | The last fight, the bad ending | Moonlit violet |
+| `rosemere_night`, `_dusk`, `_dawn` | Between campaigns | The castle terrace, brighter as people wake |
 | `camp` | Campfires | Night, lit warm from below |
 
 ## Characters

@@ -152,8 +152,8 @@ const MOODS := {
 	"restless": {"name": "Restless", "text": "Starts further along its pattern.", "ahead": true},
 }
 ## Moods that would spoil a foe. The Headsman could open with Verdict, and the book hits everybody hard enough
-## without starting on it.
-const NO_MOOD := {"executioner": ["restless"], "chained_tome": ["restless"]}
+## without starting on it. Guarded nearly doubled how often those two elites beat the bot.
+const NO_MOOD := {"executioner": ["restless"], "chained_tome": ["restless", "guarded"], "bellringer": ["guarded"]}
 
 
 ## The moods this foe can be in. None for bosses.

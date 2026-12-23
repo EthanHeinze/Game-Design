@@ -7,8 +7,8 @@ extends RefCounted
 ## and most have a cost. "ops" are the ones RunState.apply_ops() runs. No cost is over 20 silver, so that
 ## any two gifts can be paid for together. DESIGN GUESS: every number.
 const GIFTS := {
-	"basket": {"name": "A Full Basket", "text": "Your three heroes gain 3 max HP. You start with 20 less silver.",
-		"ops": [["max_hp_all", 3], ["silver", -20]]},
+	"basket": {"name": "A Full Basket", "text": "Your three heroes gain 2 max HP. You start with 20 less silver.",
+		"ops": [["max_hp_all", 2], ["silver", -20]]},
 	"purse": {"name": "A Heavy Purse", "text": "You start with 40 more silver. Your three heroes start 5 HP down.",
 		"ops": [["silver", 40], ["hurt_all", 5]]},
 	"signpost": {"name": "A New Signpost", "text": "Every act has one more encounter and one less pedlar.",
@@ -27,8 +27,8 @@ const GIFTS := {
 		"ops": [["rule", "lantern"]]},
 	"bandages": {"name": "Clean Bandages", "text": "After a fight, anyone who fell gets up with 60% of their HP, not 30%. Your three heroes lose 2 max HP.",
 		"ops": [["max_hp_all", -2], ["rule", "bandages"]]},
-	"lesson": {"name": "A Lesson", "text": "One hero learns a trait. Two Forgotten go into your deck.",
-		"ops": [["card", "forgotten"], ["card", "forgotten"], ["trait"]]},
+	"lesson": {"name": "A Lesson", "text": "One hero learns a trait. A Forgotten goes into your deck too.",
+		"ops": [["card", "forgotten"], ["trait"]]},
 	"trade": {"name": "A Fair Trade", "text": "Swap a card of your choice for a random one that belongs to the same hero.",
 		"ops": [["pick_trade"]]},
 }

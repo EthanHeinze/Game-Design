@@ -1104,7 +1104,7 @@ func test_gifts() -> void:
 	var hp := func(run: RunState) -> Array: return [run.member("warden")["hp"], run.member("warden")["max_hp"]]
 	var forgotten := func(run: RunState) -> int: return run.deck.filter(func(x): return x["id"] == "forgotten").size()
 	var run: RunState = given.call("basket")
-	check(hp.call(run) == [35, 35] and run.silver == 20, "a basket")
+	check(hp.call(run) == [34, 34] and run.silver == 20, "a basket")
 	run = given.call("purse")
 	check(hp.call(run) == [27, 32] and run.silver == 80, "a purse")
 	run = given.call("mending")
@@ -1120,7 +1120,7 @@ func test_gifts() -> void:
 	run = given.call("rare_page")
 	check(CardLibrary.CARDS[run.deck[-1]["id"]].get("rare", false) and forgotten.call(run) == 1, "a rare page")
 	run = given.call("lesson")
-	check(run.members.filter(func(m): return m["traits"].size() == 1).size() == 1 and forgotten.call(run) == 2, "a lesson")
+	check(run.members.filter(func(m): return m["traits"].size() == 1).size() == 1 and forgotten.call(run) == 1, "a lesson")
 	run = RunState.new_run(2)
 	run.upgrade_card(3)
 	var old: Dictionary = run.deck[3]

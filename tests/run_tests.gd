@@ -26,6 +26,7 @@ func _rules() -> void:
 	test_relay()
 	test_ally_targeting()
 	test_downed_and_revive()
+	test_dead_hand()
 	test_taunt_redirects()
 	test_burn_and_forget()
 	test_enemy_ailments_last()
@@ -146,6 +147,44 @@ func test_downed_and_revive() -> void:
 	check(not play(c, "strike"), "downed member's cards unplayable")
 	check(play(c, "echo_hound"), "echoes always playable")
 	check(play(c, "second_dawn") and c.get_member("striker").hp == 8, "revive brings them back")
+
+
+func test_dead_hand() -> void:
+	print("dead hands")
+	# Only the Mender stands. Her card is at the bottom of the draw pile, under everybody else's.
+	var deal := func(forgotten: int, hers: Array, discarded := []) -> CombatState:
+		var c := new_combat()
+		c.get_member("warden").hp = 0
+		c.get_member("striker").hp = 0
+		c.hand.clear()
+		c.draw_pile.clear()
+		c.discard_pile.clear()
+		for id in hers:
+			c.draw_pile.append(CardLibrary.make(id))
+		for id in discarded:
+			c.discard_pile.append(CardLibrary.make(id))
+		for i in 8 - forgotten:
+			c.draw_pile.append(CardLibrary.make("strike"))
+		for i in forgotten:
+			c.draw_pile.append(CardLibrary.make("forgotten"))
+		c._start_player_turn()
+		return c
+	var ready := func(c: CombatState) -> Array: return range(c.hand.size()).filter(c.can_play)
+	var c: CombatState = deal.call(0, ["mend"])
+	check(ready.call(c).size() == 1 and c.hand.size() == 5 and c.draw_pile.size() == 4, "a dead hand is given a card from the draw pile")
+	c = deal.call(0, [], ["mend"])
+	check(ready.call(c).size() == 1 and c.hand.size() == 5 and c.discard_pile.size() == 1, "or from the discard pile")
+	c = deal.call(0, [])
+	check(ready.call(c).size() == 1 and c.hand[ready.call(c)[0]].fades, "or lent one, if they have none left")
+	c = deal.call(2, ["mend"])
+	check(ready.call(c).size() == 1 and c.hand.filter(func(x): return x.owner_id == "curse").size() == 2, "two Forgotten don't prevent it, and stay")
+	c = deal.call(3, ["mend"])
+	check(ready.call(c).is_empty(), "three Forgotten do")
+	c = new_combat()
+	c.get_member("warden").hp = 10
+	c.hand = [CardLibrary.make("mend"), CardLibrary.make("ward")] as Array[CardDef]
+	check(c.preview_ally(0, "warden")["hp"] == 6 and c.preview_ally(0, "mender")["hp"] == 0 and c.preview_ally(1, "warden")["block"] == 7
+		and c.get_member("warden").hp == 10, "an ally's gain is worked out without playing the card")
 
 
 func test_taunt_redirects() -> void:

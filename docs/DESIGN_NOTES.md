@@ -164,6 +164,8 @@ The enemy's panel shows its final number, with the working under it when somethi
 - **Choosing an ally:** heals and single-target Block now ask who they're for.
 - **Ailments:** Exposed (takes 50% more), Weakened (deals 25% less), Burn. Both sides use the first two.
 - **Forgotten:** dead cards some foes shuffle into your deck for that fight.
+- **No dead hands:** with somebody down, a hand with nothing playable swaps one card for one a survivor can
+  play. Three or more Forgotten in the hand prevent it (`FORGOTTEN_LIMIT`). **GUESS: three.**
 - **Strength** and **Fades** (one use per fight) allow bigger effects without breaking long fights.
 - Each member has a job: the Warden turns Block into damage, the Striker chains off others, the
   Mender runs tempo and revives, the Hexer builds Burn, the Runesmith feeds Energy and Strength.

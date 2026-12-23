@@ -14,6 +14,7 @@ signal pointed(on: bool)
 
 const SIZE := Vector2(76, 104) * 2
 const LIFT := 14.0
+const CHOSEN_Z := 22 # above the shade that falls while an ally is being chosen
 const INK := Kit.INK
 
 var _body: Control
@@ -119,7 +120,7 @@ func _on_hover(on: bool) -> void:
 ## Eases to where the card should sit: up if hovered or selected, down otherwise.
 func _rest() -> void:
 	var up := _selected or (_hovered and _enabled)
-	z_index = 1 if up else 0
+	z_index = CHOSEN_Z if _selected else 1 if up else 0
 	if _moving != null:
 		_moving.kill()
 	if _bobbing != null:

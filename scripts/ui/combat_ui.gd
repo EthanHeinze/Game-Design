@@ -8,6 +8,15 @@ signal finished(won: bool)
 const FOE_COLOR := Color(0.66, 0.38, 0.86)
 const HAND_WIDTH := 940
 const DEAL_GAP := 0.06
+## While an ally is being chosen, a shade falls over everything but the allies and the card.
+const SHADE_Z := 20
+const SHADE := Color(0.10, 0.06, 0.16, 0.62)
+## What choosing looks like for each kind of card: the question, its color on scenery and on paper, and a picture.
+const HELP := {
+	"heal": ["Who should be healed?", Kit.LEAF, Color(0.13, 0.42, 0.14), "icons/heart"],
+	"block": ["Who should be shielded?", Kit.SKY, Kit.BLUE, "icons/shield"],
+	"strength": ["Who should be strengthened?", Kit.SUNNY, Kit.GOLD, "icons/sword"],
+}
 
 var combat: CombatState
 
@@ -47,6 +56,12 @@ var _aimed_damage := 0
 var _intent_sum: Label
 var _princess: Actor
 var _ask: Button
+var _shade: ColorRect
+var _question: Label
+var _question_hint: Label
+var _shade_moving: Tween
+## The ally under the pointer while choosing, by id.
+var _pointed_ally := ""
 
 
 func start(p_combat: CombatState) -> void:
@@ -127,6 +142,8 @@ func _build_layout() -> void:
 	_piles_label = Kit.painted("", 16, Kit.CREAM, false)
 	top.add_child(_piles_label)
 
+	_build_question()
+
 	_flights = Control.new()
 	_flights.top_level = true
 	_flights.z_index = 15
@@ -149,6 +166,62 @@ func _build_layout() -> void:
 		_intent_name.text = "%s!" % move
 		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
 		Motion.pop(_intent_panel, 1.1))
+
+
+## The shade, and the question written on it.
+func _build_question() -> void:
+	_shade = ColorRect.new()
+	_shade.color = SHADE
+	_shade.top_level = true
+	_shade.z_index = SHADE_Z
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.modulate.a = 0.0
+	_shade.visible = false
+	add_child(_shade)
+	_shade.size = Vector2(1280, 720)
+	var v := Kit.vbox(-6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.add_child(v)
+	v.position = Vector2(140, 0) # above the tallest hat
+	v.custom_minimum_size.x = 740
+	_question = Kit.title("", 38)
+	_question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_question)
+	_question_hint = Kit.painted("", 17)
+	v.add_child(_question_hint)
+
+
+## "heal", "block" or "strength": what the chosen card is mostly for. "" if none is chosen.
+func _help_kind() -> String:
+	if _selected < 0:
+		return ""
+	for e in combat.hand[_selected].effects:
+		if e.get("target") == "ally" and HELP.has(e["type"]):
+			return e["type"]
+	return "block"
+
+
+func _refresh_question() -> void:
+	var kind := _help_kind()
+	var on := kind != ""
+	_piles_label.visible = not on
+	if on:
+		_question.text = HELP[kind][0]
+		_question.add_theme_color_override("font_color", HELP[kind][1])
+		_question_hint.text = "%s: %s" % [combat.hand[_selected].name,
+			"tap a hero, or tap the card again to cancel." if Sfx.on_touch() else "click a hero, or right-click to cancel."]
+	else:
+		_pointed_ally = ""
+	if on == (_shade.visible and _shade.modulate.a > 0.0 and _shade.get_meta("on", false)):
+		return
+	_shade.set_meta("on", on)
+	if _shade_moving != null:
+		_shade_moving.kill()
+	_shade_moving = create_tween()
+	_shade.visible = true
+	_shade_moving.tween_property(_shade, "modulate:a", 1.0 if on else 0.0, 0.14)
+	if not on:
+		_shade_moving.tween_callback(_shade.hide)
 
 
 func _build_enemy() -> Control:
@@ -201,21 +274,46 @@ func _build_plate(u: Unit) -> Control:
 	warning.add_child(marker)
 	var sum := Kit.painted(" ", 15, Kit.CREAM)
 	warning.add_child(sum)
+	# While choosing, a slip of paper takes their place, saying what the card would do.
+	var badge := Kit.panel(Kit.PAPER_LIT, 7)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.visible = false
+	warning.add_child(badge)
+	var lines := Kit.vbox(-2)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(lines)
 	# The whole of them can be clicked, from hat to plate.
 	var whole := Kit.vbox(9)
 	whole.mouse_filter = Control.MOUSE_FILTER_STOP
 	whole.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_on_ally_clicked(u))
+	whole.mouse_entered.connect(_on_ally_pointed.bind(u, true))
+	whole.mouse_exited.connect(_on_ally_pointed.bind(u, false))
 	whole.tooltip_text = _trait_text(u)
 	v.add_child(whole)
 	var actor := Actor.new().setup(u.id, 4)
 	whole.add_child(actor)
+	var glow := TextureRect.new()
+	glow.texture = preload("res://assets/ui/glow.png")
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.show_behind_parent = true
+	glow.visible = false
+	actor.add_child(glow)
 	if not u.is_alive():
 		actor.set_pose("down")
 	var panel := Kit.panel(Kit.PAPER, 8)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	whole.add_child(panel)
+	var edge := StyleBoxFlat.new()
+	edge.draw_center = false
+	edge.set_border_width_all(4)
+	edge.set_corner_radius_all(9)
+	panel.draw.connect(func():
+		if _selected >= 0 and u.is_alive():
+			panel.draw_style_box(edge, Rect2(Vector2.ZERO, panel.size).grow(3)))
 	var inner := Kit.vbox(3)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(inner)
@@ -233,7 +331,7 @@ func _build_plate(u: Unit) -> Control:
 	for id in u.items:
 		icons[id] = Kit.item_icon(id, 30)
 		row.add_child(icons[id])
-	_plates[u.id] = {"items": icons, "marker": marker, "sum": sum, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	_plates[u.id] = {"items": icons, "root": v, "badge": badge, "lines": lines, "glow": glow, "edge": edge, "marker": marker, "sum": sum, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
 	return v
 
 
@@ -279,19 +377,65 @@ func _refresh_plate(u: Unit) -> void:
 			color = Kit.SKY
 		elif coming["lost"] >= u.hp:
 			say = "Will fall!"
-	if choosing:
-		say = "Choose"
-		color = Kit.SUNNY
 	p["marker"].text = say
 	p["marker"].add_theme_color_override("font_color", color)
 	p["sum"].text = sum
 	Kit.warn_hp(p["bar"], shown.hp, coming["lost"])
 	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER, 8))
+	_offer(u, choosing)
 	p["whole"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
 	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
 	p["name"].add_theme_color_override("font_color", Kit.TEXT if shown.is_alive() else Kit.DIM)
 	Kit.set_hp(p["bar"], shown.hp)
 	p["status"].text = _status_text(shown)
+
+
+## Lifts a hero out of the shade and says what the chosen card would do for them, or puts them back.
+func _offer(u: Unit, choosing: bool) -> void:
+	var p: Dictionary = _plates[u.id]
+	p["root"].z_index = SHADE_Z + 1 if choosing else 0
+	p["badge"].visible = choosing
+	p["glow"].visible = choosing
+	p["marker"].visible = not choosing
+	p["sum"].visible = not choosing
+	p["panel"].queue_redraw()
+	p["whole"].tooltip_text = "" if choosing else _trait_text(u)
+	if not choosing:
+		return
+	var look: Array = HELP[_help_kind()]
+	var pointed: bool = _pointed_ally == u.id
+	p["edge"].border_color = look[1]
+	p["badge"].modulate = Color.WHITE if pointed or _pointed_ally == "" else Color(0.86, 0.84, 0.88)
+	var actor: Actor = p["actor"]
+	p["glow"].size = Vector2(230, 270)
+	p["glow"].position = actor.size / 2 - p["glow"].size / 2
+	p["glow"].modulate = Color(look[1], 1.0 if pointed else 0.6)
+	Kit.clear(p["lines"])
+	var gains := combat.preview_ally(_selected, u.id)
+	var said := []
+	if gains["hp"] > 0:
+		said.append(["heal", "+%d HP" % gains["hp"]])
+	if gains["block"] > 0:
+		said.append(["block", "+%d Block" % gains["block"]])
+	if gains["strength"] > 0:
+		said.append(["strength", "+%d Strength" % gains["strength"]])
+	if said.is_empty() and not gains["cures"]:
+		p["lines"].add_child(Kit.label("Full health", 18, Kit.DIM, true))
+	for s in said:
+		var row := Kit.hbox(5, true)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(Kit.picture(HELP[s[0]][3], 26))
+		row.add_child(Kit.label(s[1], 22 if s[1].length() < 10 else 18, HELP[s[0]][2]))
+		p["lines"].add_child(row)
+	if gains["cures"]:
+		p["lines"].add_child(Kit.label("Cured", 18, HELP["heal"][2], true))
+	if gains["hit"] > 0:
+		var then := "Safe this turn"
+		if gains["lost"] >= u.hp + gains["hp"]:
+			then = "Will still fall!"
+		elif gains["lost"] > 0:
+			then = "Will lose %d" % gains["lost"]
+		p["lines"].add_child(Kit.label(then, 15, Kit.DANGER if gains["lost"] > 0 else Kit.DIM, true))
 
 
 ## Whoever has the room gets told what each word is worth.
@@ -384,9 +528,7 @@ func _refresh_controls() -> void:
 	_piles_label.text = "Turn %d     Draw %d     Discard %d%s" % [
 		combat.turn, combat.draw_pile.size(), combat.discard_pile.size(), last]
 	_piles_label.add_theme_color_override("font_color", Kit.CREAM)
-	if _selected >= 0:
-		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
-		_piles_label.add_theme_color_override("font_color", Kit.SUNNY)
+	_refresh_question()
 	_ask.disabled = _enemy_acting or not combat.can_call_light()
 	_ask.text = "Resting" if combat.light_used else "Ask for help"
 	_princess.modulate.a = 0.55 if combat.light_used else 1.0
@@ -575,6 +717,26 @@ func _on_card_picked(index: int) -> void:
 		_selected = -1
 		combat.play_card(index)
 		_refresh_units()
+
+
+func _input(event: InputEvent) -> void:
+	if _selected >= 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		get_viewport().set_input_as_handled()
+		_on_card_picked(_selected)
+
+
+func _on_ally_pointed(u: Unit, on: bool) -> void:
+	if on:
+		_pointed_ally = u.id
+	elif _pointed_ally == u.id:
+		_pointed_ally = ""
+	if _selected < 0 or not u.is_alive():
+		return
+	if on and not Sfx.on_touch():
+		Sfx.hover("card_hover")
+		Motion.pop(_plates[u.id]["badge"], 1.12)
+	for ally in combat.party:
+		_offer(ally, ally.is_alive())
 
 
 func _on_ally_clicked(u: Unit) -> void:

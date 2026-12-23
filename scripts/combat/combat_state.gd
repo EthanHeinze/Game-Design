@@ -15,6 +15,9 @@ enum Phase { PLAYER_TURN, ENEMY_TURN, WON, LOST }
 const MAX_ENERGY := 3
 const HAND_SIZE := 5
 const MAX_HAND := 10
+## With somebody down, every turn starts with a card that can be played, unless this many Forgotten are in
+## the hand. GUESS: three of the five cards drawn.
+const FORGOTTEN_LIMIT := 3
 
 var party: Array[Unit] = []
 var enemy: Unit
@@ -246,6 +249,22 @@ func preview_card(hand_index: int) -> Dictionary:
 	return {"total": total, "kills": total > 0 and total >= enemy.hp + enemy.block, "hits": hits}
 
 
+## What a card would do for the ally `id`: the "hp", "block" and "strength" they gain, whether it "cures" them,
+## and the HP they would still lose ("lost") of the damage aimed at them ("hit") if the turn ended after it.
+func preview_ally(hand_index: int, id: String) -> Dictionary:
+	var c := _copy()
+	var before := get_member(id)
+	c.play_card(hand_index, id)
+	var after := c.get_member(id)
+	var out := {"hp": after.hp - before.hp, "block": after.block - before.block, "strength": after.strength - before.strength,
+		"cures": before.exposed + before.weakened > after.exposed + after.weakened, "hit": 0, "lost": 0}
+	if c.phase == Phase.PLAYER_TURN:
+		var coming: Dictionary = c.preview_turn()["party"][id]
+		out["hit"] = coming["hit"]
+		out["lost"] = coming["lost"]
+	return out
+
+
 ## Every blow of a card, as [which effect it came from, damage].
 func _imagine_card(hand_index: int, relayed: bool) -> Array:
 	var c := _copy()
@@ -362,7 +381,42 @@ func _start_player_turn() -> void:
 		u.riposte = 0
 	_draw(HAND_SIZE)
 	_start_of_turn_traits()
+	_save_dead_hand()
 	changed.emit()
+
+
+## Cards of the fallen can fill the whole hand. Then one of them is changed for a card somebody still standing
+## can play: from the draw pile, or the discard pile, or, if there is none left at all, one of their first
+## cards, lent for this once.
+func _save_dead_hand() -> void:
+	var standing := living_party()
+	if phase != Phase.PLAYER_TURN or standing.is_empty() or standing.size() == party.size() or hand.is_empty():
+		return
+	if range(hand.size()).any(can_play):
+		return
+	if hand.filter(func(card): return card.owner_id == "curse").size() >= FORGOTTEN_LIMIT:
+		return
+	var out := 0
+	for i in hand.size():
+		if hand[i].owner_id != "curse":
+			out = i
+			break
+	var dead := hand[out]
+	for pile in [draw_pile, discard_pile]:
+		for i in range(pile.size() - 1, -1, -1): # the top of the pile first
+			hand[out] = pile[i]
+			if can_play(out):
+				pile[i] = dead
+				_log("  %s won't give up: %s." % [_source_name(hand[out]), hand[out].name])
+				return
+	for id in PartyLibrary.MEMBERS[standing[0].id]["cards"]:
+		hand[out] = CardLibrary.make(id)
+		hand[out].fades = true
+		if can_play(out):
+			discard_pile.append(dead)
+			_log("  %s won't give up: %s." % [_source_name(hand[out]), hand[out].name])
+			return
+	hand[out] = dead
 
 
 ## Traits are the permanent upgrades party members earn. See PartyLibrary.

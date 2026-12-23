@@ -8,6 +8,9 @@ uniform float wind = 0.0; // 0 when the air is still, up to 1 in a gust
 uniform float shade = 0.2; // the shadows of clouds crossing the ground
 uniform vec4 shade_color : source_color = vec4(0.45, 0.50, 0.72, 1.0);
 uniform vec2 size = vec2(1280.0, 910.0);
+uniform float drained = 0.0; // how much of the colour has gone out of the world
+uniform vec2 heart = vec2(640.0, 600.0); // where it comes back from, in pixels
+uniform float spread = 0.0; // how far it has come back, in pixels
 
 const float ROOM = 0.970; // shows a little less than the whole, so leaning never finds the edge
 
@@ -40,5 +43,13 @@ void fragment() {
 	c = mix(c, c * shade_color.rgb, smoothstep(0.45, 0.72, n) * shade * 1.6 * smoothstep(0.05, 0.35, m.r) * (1.0 - water));
 	float glint = noise(vec2(px.x * 0.03 + sin(t * 0.4) * 2.0, px.y * 0.21 - t * 1.2));
 	c += vec3(0.80, 0.95, 0.80) * smoothstep(0.80, 0.97, glint) * 0.20 * water;
+	if (drained > 0.001) {
+		// It soaks back in like water into paper, with a ragged edge and a bright line where it's wet.
+		float ragged = (noise(px * 0.011) - 0.5) * 120.0 + (noise(px * 0.045) - 0.5) * 34.0;
+		float dry = distance(px * vec2(1.0, 1.25), heart * vec2(1.0, 1.25)) + ragged - spread;
+		vec3 pale = vec3(dot(c, vec3(0.32, 0.56, 0.12))) * vec3(0.86, 0.85, 0.96) * 0.80 + 0.03;
+		c = mix(c, pale, drained * smoothstep(-14.0, 14.0, dry));
+		c += vec3(1.0, 0.86, 0.52) * drained * smoothstep(-130.0, -8.0, dry) * (1.0 - smoothstep(-8.0, 12.0, dry)) * 0.34 * step(1.0, spread);
+	}
 	COLOR.rgb = c;
 }

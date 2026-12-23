@@ -12,6 +12,8 @@ uniform float rim_width = 3.0;
 uniform vec4 spell : source_color = vec4(1.0, 0.7, 0.4, 0.0); // light thrown by magic; alpha is how much
 uniform float flash = 0.0;
 uniform float grey = 0.0;
+uniform vec4 rising : source_color = vec4(1.0, 0.8, 0.4, 0.0); // light climbing them from the ground; alpha is how much
+uniform float risen = 0.0; // how high it has come, in the painter's units
 uniform float dissolve = 0.0;
 
 varying vec2 at;
@@ -43,6 +45,11 @@ void fragment() {
 	col = mix(col, col * vec3(0.80, 0.77, 0.90), smoothstep(-70.0, 0.0, at.y) * 0.45);
 	col += (c.rgb * 0.6 + 0.25) * sun.rgb * (open_sky * 0.75 + open_far * 0.35) * rim;
 	col += (c.rgb * 0.7 + 0.2) * spell.rgb * spell.a * (0.35 + behind * 1.2);
+	if (rising.a > 0.0) {
+		float under = risen + at.y; // at.y is 0 at the feet, and less further up
+		float band = smoothstep(-16.0, 4.0, under) * (1.0 - smoothstep(4.0, 95.0, under));
+		col += (c.rgb * 0.75 + 0.25) * rising.rgb * rising.a * band;
+	}
 	col = mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))) * vec3(0.95, 0.95, 1.02), grey);
 	col = mix(col, vec3(1.0, 0.98, 0.92), flash);
 	if (dissolve > 0.0) {

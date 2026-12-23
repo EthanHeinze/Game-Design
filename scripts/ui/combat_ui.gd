@@ -184,6 +184,7 @@ func _build_layout() -> void:
 	_animator.synced.connect(_on_synced)
 	_animator.item_used.connect(func(holder, item): Motion.pop(_plates[holder]["items"][item], 1.6))
 	_animator.clue_seen.connect(_on_clue_seen)
+	_animator.struck.connect(_on_struck)
 	_animator.foe_reached.connect(_on_foe_reached)
 	_animator.foe_not_reached.connect(func(): Motion.pop(_enemy_status, 1.2))
 	_animator.foe_moving.connect(func(move):
@@ -192,6 +193,22 @@ func _build_layout() -> void:
 		_intent_name.text = "%s!" % move
 		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
 		Motion.pop(_intent_panel, 1.1))
+
+
+## Their plate is knocked too, or lifts a little when they are healed.
+func _on_struck(id: String, weight: float) -> void:
+	if Settings.still:
+		return
+	var ours := _plates.has(id)
+	var plate: Control = _plates[id]["panel"] if ours else _enemy_plate
+	if weight < 0.0:
+		Motion.pop(plate, 1.05)
+		return
+	var way := -1.0 if ours else 1.0
+	var m := Motion.of(plate)
+	m.offset = Vector2(way * (4.0 + 12.0 * weight), 2.0 + 5.0 * weight)
+	m.turn = way * (0.012 + 0.024 * weight)
+	m.settle(0.35)
 
 
 ## The shade, and the question written on it.

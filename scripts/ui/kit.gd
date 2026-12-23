@@ -220,6 +220,17 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 	var l := outlined(label("%d / %d" % [hp, max_hp], 19, Color.WHITE, true), 7)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.set_meta("words", l)
+	# What has just been lost, for a moment: see set_hp().
+	var gone := Panel.new()
+	gone.add_theme_stylebox_override("panel", chunk)
+	gone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gone.offset_top = 4
+	gone.offset_bottom = -4
+	gone.anchor_bottom = 1.0
+	gone.visible = false
+	bar.set_meta("gone", gone)
+	bar.add_child(gone)
 	bar.add_child(l)
 	return bar
 
@@ -228,13 +239,34 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 static func set_hp(bar: ProgressBar, hp: int) -> void:
 	if bar.get_meta("hp", int(bar.value)) == hp:
 		return # already there, or on its way
+	var before: int = bar.get_meta("hp", int(bar.value))
 	bar.set_meta("hp", hp)
-	bar.get_child(1).text = "%d / %d" % [hp, int(bar.max_value)]
+	bar.get_meta("words").text = "%d / %d" % [hp, int(bar.max_value)]
 	bar.step = 0.01 # so it slides instead of ticking
 	if bar.is_inside_tree():
-		bar.create_tween().tween_property(bar, "value", hp, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if hp < before:
+			_leave_gone(bar, hp, before)
+		# A blow takes it at once. Healing fills it.
+		bar.create_tween().tween_property(bar, "value", hp, 0.12 if hp < before else 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		bar.value = hp
+
+
+## The piece of the bar that was just lost stays pale for a moment, and then drains away. Blows in a row add up.
+static func _leave_gone(bar: ProgressBar, hp: int, before: int) -> void:
+	var gone: Panel = bar.get_meta("gone")
+	if gone.has_meta("going"):
+		gone.get_meta("going").kill()
+	gone.anchor_right = maxf(before / bar.max_value, gone.anchor_right if gone.visible else 0.0)
+	gone.anchor_left = hp / bar.max_value
+	gone.offset_left = 0
+	gone.offset_right = -3
+	gone.visible = true
+	var tw := gone.create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(gone, "anchor_right", gone.anchor_left, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_callback(gone.hide)
+	gone.set_meta("going", tw)
 
 
 ## Makes the last `loss` of the HP on a bar blink, because it is about to go.

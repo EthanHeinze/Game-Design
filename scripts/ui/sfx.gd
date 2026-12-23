@@ -16,6 +16,7 @@ const NAMES: Array[String] = [
 	"hero_hurt", "hero_down", "foe_defeat",
 	"fx_impact", "fx_heavy", "fx_slash", "fx_claw", "fx_fire", "fx_rune", "fx_arcane", "fx_ink",
 	"fx_paper", "fx_shield", "fx_heal", "fx_buff", "fx_debuff", "fx_sparkle",
+	"fx_blocked", "fx_break", "fx_last", "fx_bloom", "fx_wake",
 ]
 
 ## Sounds that belong to a fight. All the others are cards, buttons and the road between.

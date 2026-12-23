@@ -36,6 +36,7 @@ var _next := 0
 var _waiting: Tween
 var _count: Label
 var _slip: VBoxContainer
+var _brush := Brushwork.new()
 var _strings: Array[PackedVector2Array] = []
 
 
@@ -64,6 +65,7 @@ func setup(kingdom: Kingdom, news := []) -> Rosemere:
 		_shown[n["person"]["id"]] = "asleep" if n["awake"] else "away"
 	_hang(everybody)
 	_furnish()
+	add_child(_brush)
 	return self
 
 
@@ -208,7 +210,11 @@ func _tell_next() -> void:
 	var n: Dictionary = _news[_next]
 	var state := "awake" if n["awake"] else "asleep"
 	_hang_up(n, state)
-	Sfx.play("release" if n["awake"] else "fx_sparkle")
+	Sfx.play("fx_wake" if n["awake"] else "fx_sparkle")
+	if n["awake"]: # a few petals from under their picture, and never over the face
+		var p: Control = _pictures[n["person"]["id"]]
+		for i in 9:
+			_brush.petal(p.global_position + Vector2(randf() * p.size.x, p.size.y - 16.0), 0.15 + i * 0.08)
 	var who := {"who": n["person"]["name"]}
 	if n["awake"]:
 		say(Story.ROSEMERE_WOKE.format(who), [n["person"]["home"]], n["person"]["id"])

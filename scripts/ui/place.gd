@@ -39,6 +39,7 @@ var _view: Control
 var _low := false
 var _lean := Vector2.ZERO
 var _push := Vector2.ZERO
+var _soaking: Tween
 var _time := 0.0
 
 
@@ -203,6 +204,44 @@ static func _motes(kind: String) -> CPUParticles2D:
 static func jolt(v: Vector2) -> void:
 	if _me != null:
 		_me._push += v
+
+
+## The colour goes out of the scenery, by `amount`. Whoever calls this must call refill() afterwards.
+static func drain(amount: float, time: float) -> void:
+	if _me == null or _me._picture == null:
+		return
+	var paint: ShaderMaterial = _me._picture.material
+	var from := _me._drained()
+	paint.set_shader_parameter("spread", 0.0)
+	_me._soak().tween_method(func(v: float): paint.set_shader_parameter("drained", v), from, maxf(from, amount), time)
+
+
+## The colour comes back, soaking outwards from `at`.
+static func refill(at: Vector2, time: float) -> void:
+	if _me == null or _me._picture == null or _me._drained() <= 0.0:
+		return
+	var paint: ShaderMaterial = _me._picture.material
+	var tw := _me._soak()
+	if Settings.still: # nothing travels; it only fades back
+		tw.tween_method(func(v: float): paint.set_shader_parameter("drained", v), _me._drained(), 0.0, time)
+		return
+	paint.set_shader_parameter("heart", at - _me._picture.global_position)
+	tw.tween_method(func(v: float): paint.set_shader_parameter("spread", v), 1.0, 1500.0, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		paint.set_shader_parameter("drained", 0.0)
+		paint.set_shader_parameter("spread", 0.0))
+
+
+func _drained() -> float:
+	var d = _picture.material.get_shader_parameter("drained")
+	return 0.0 if d == null else d
+
+
+func _soak() -> Tween:
+	if _soaking != null:
+		_soaking.kill()
+	_soaking = create_tween()
+	return _soaking
 
 
 func _process(delta: float) -> void:

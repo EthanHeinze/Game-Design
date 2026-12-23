@@ -7,3 +7,4 @@ export.cfg
 *.tmp
 build/
 __pycache__/
+.godot-install/

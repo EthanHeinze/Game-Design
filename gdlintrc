@@ -1,0 +1,12 @@
+# Rules for gdlint (GDScript Toolkit). Run: gdlint scripts tests
+# Anything not listed here keeps gdlint's default. These are off because the game was written
+# without them, and following them now would mean rewriting nearly every file:
+disable:
+  - max-line-length
+  - class-definitions-order
+  - max-file-lines
+  - max-public-methods
+  - max-returns
+  - duplicated-load
+# Tests keep their lookup table in capitals.
+class-variable-name: _?[a-z][a-z0-9]*(_[a-z0-9]+)*|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*

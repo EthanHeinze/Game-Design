@@ -1,0 +1,77 @@
+# Checks the code, runs every test and builds the game on each push. The finished builds are attached to
+# the run's page for two weeks. Nothing is published anywhere.
+name: Test and build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Check the code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install gdtoolkit==4.8.0
+      - run: gdlint scripts tests
+
+  test:
+    name: Run the tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .godot-install
+          key: godot-editor-${{ hashFiles('tools/install_godot.sh') }}
+      - run: tools/install_godot.sh .godot-install
+      - run: GODOT="$PWD/.godot-install/godot" tools/run_tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-logs
+          path: build/test-logs
+          retention-days: 14
+
+  build:
+    name: Build the game
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .godot-install
+          key: godot-templates-${{ hashFiles('tools/install_godot.sh') }}
+      - run: tools/install_godot.sh .godot-install templates
+      - run: .godot-install/godot --headless --path . --import
+      - run: GODOT="$PWD/.godot-install/godot" tools/build_web.sh
+      - run: GODOT="$PWD/.godot-install/godot" tools/build_desktop.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: the-hollowing-web
+          path: build/web
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: the-hollowing-windows
+          path: build/windows
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: the-hollowing-linux
+          path: build/linux
+          retention-days: 14

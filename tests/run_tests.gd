@@ -497,6 +497,11 @@ func test_art() -> void:
 			if style.has(key):
 				fx.append(style[key])
 	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.webp" % f)), "every effect has a picture")
+	var blows := []
+	for style in BattleAnimator.HERO_STYLE.values() + BattleAnimator.FOE_STYLE.values():
+		blows.append_array(style["fx"] if style["fx"] is Array else [style["fx"]])
+	check(blows.all(func(f): return BattleAnimator.PAINT.has(f)), "every blow has its paint")
+	check(Sfx.NAMES.all(func(n): return ResourceLoader.exists("res://assets/sfx/%s.wav" % n)), "every sound is there")
 
 
 func test_music() -> void:

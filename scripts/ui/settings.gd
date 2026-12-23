@@ -13,7 +13,7 @@ static var volume_music := 0.8
 ## How fast fights play out: a key of SPEEDS.
 static var speed := "Normal"
 static var shake := true
-## Reduced motion: no wind, no idle habits, and the scenery doesn't follow the pointer.
+## Reduced motion: no wind, no idle habits, no flying paint, and the scenery doesn't follow the pointer.
 static var still := false
 ## Ask before ending a turn with Energy left and something to spend it on.
 static var ask := false

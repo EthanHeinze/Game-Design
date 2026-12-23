@@ -88,6 +88,26 @@ how they join (`.json`). `Rig` draws them as one bendy figure.
 and acts them out; it never changes the rules. How each fighter attacks is in `HERO_STYLE` and
 `FOE_STYLE` at the top of `battle_animator.gd`. Playing cards quickly speeds the animations up.
 
+## When something lands
+
+The drawn effect strips say what kind of blow it was. These say how heavy it was, and all of them grow with the
+number (`_weight()` in `battle_animator.gd`, where `HEAVIEST` is a blow as heavy as they come).
+
+- **A held moment.** Whoever hit and whoever was hit stop dead for up to a tenth of a second (`Actor.hold()`),
+  and only then is the one who was hit thrown back. Light taps don't stop anything, so quick cards stay quick.
+- **Paint.** `Brushwork` (`scripts/ui/brushwork.gd`) flicks brush strokes the way the blow went, in the colour of
+  what did it (`PAINT`). Drops of violet light come out of the Hollowed and splash on the ground. Never blood.
+- **Shields.** One that holds is a single sweep of the brush: heels dig in, and the attacker is thrown off. One
+  that doesn't hold flies to pieces. A shield going up never breaks, so the three can't be mistaken.
+- **Heals.** Light climbs them from the ground and marigolds, the princess's flower, open at their feet. More HP,
+  more flowers. Nothing grows for the Hollowed.
+- **Colour leaves the world** (`Place.drain()`) at the last blow, when a hero falls, and before somebody wakes. Then
+  it soaks back in from where it happened (`Place.refill()`). Keep it for those three, or it will mean nothing.
+- **Health bars** leave what was just lost pale for a moment, and plates are knocked with their owners.
+
+The strokes, flowers and petals are our own, drawn by `tools/paint/brush.py`. Reduced motion keeps the strokes, the
+held moment and the flowers, but nothing flies, tilts, shakes or spreads.
+
 ## Places
 
 Each place is one painting (`tools/paint/pictures/places/`), moved by `shaders/picture.gdshader`. `scenes.py`
@@ -131,5 +151,5 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 
 `python3 tools/paint/build.py` rebuilds everything from the paintings in a few minutes. Add names to do less:
 `build.py mender`, `build.py fields`, `build.py fx`, `build.py ui`, `build.py things` (icons and items),
-`build.py people`. It needs
+`build.py brush`, `build.py people`. It needs
 `skia-python`, `numpy`, `scipy`, `scikit-image` and `Pillow`. Godot reimports the results.

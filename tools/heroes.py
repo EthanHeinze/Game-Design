@@ -414,4 +414,218 @@ def runesmith(pose):
     return _finish(g, 26, 2)
 
 
-HEROES = {"warden": warden, "striker": striker, "mender": mender, "hexer": hexer, "runesmith": runesmith}
+def bard(pose):
+    """Linnet. Small, loud and hoarse, in a coat with too many ribbons. The lute has a crack in it."""
+    g = _new(pose)
+    s = _step(g)
+    sway = {"breathe": 1, "strike": -3, "windup": 2, "cast": -2}.get(pose, 0)
+    for i, ch in enumerate("GCR"):                                       # ribbons off one shoulder
+        g.path([(9, 15), (5, 18 + i * 2 + sway), (1 - i % 2, 23 + i * 2)], ch)
+    g.line(12, 25, 11, 29, "N", 2)
+    g.line(18 + s * .5, 25, 19 + s, 29, "N", 2)
+    g.rect(10, 29, 14, 30, "r")
+    g.rect(18 + s, 29, 22 + s, 30, "r")
+    g.poly([(10, 15), (20, 15), (23, 27), (18, 25), (15, 28), (11, 25), (6, 27)], "E")
+    g.line(15, 16, 15, 24, "G")
+    g.dots([(12, 22), (19, 23), (9, 25)], "N")
+    g.oval(15, 8.5, 6.8, 6.4, "O")                                       # round cloud of curls
+    for x, y in ((8, 7), (9, 12), (12, 2), (17, 2), (21, 4), (8, 4)):
+        g.oval(x, y, 2.2, 2.2, "O")
+    g.rect(13, 7, 21, 13, "S")
+    g.dots([(13, 7), (14, 7), (17, 7), (21, 7)], "O")
+    g.rect(13, 8, 13, 13, "s")
+    _eyes(g, 16, 20, 8)
+    g.dots([(15, 11), (21, 11)], "E")
+    if pose in ("strike", "cast", "windup"):                             # mid-note
+        g.rect(17, 11, 19, 13, "K")
+        g.dot(18, 13, "R")
+    elif pose in ("hurt", "down"):
+        g.rect(17, 12, 19, 12, "K")
+    else:
+        g.dots([(16, 11), (17, 12), (18, 12), (19, 11)], "K")
+    g.poly([(8, 4), (20, 0), (23, 4), (12, 5)], "E")                     # beret and quill
+    g.path([(11, 2), (7, -2), (5, -5)], "C", 1)
+    g.dots([(6, -3), (5, -4)], "H")
+    # lute: body, neck
+    bx, by, nx, ny = {"windup": (9, 16, -1, 7), "strike": (24, 18, 36, 12), "cast": (17, 20, 28, 10),
+                      "hurt": (18, 22, 26, 27), "down": (17, 20, 27, 14)}.get(pose, (17, 21, 27, 13))
+    g.line(bx, by, nx, ny, "W", 2)
+    g.dots([(nx + 1, ny - 1), (nx + 2, ny + 1), (nx, ny - 2)], "G")
+    g.oval(bx, by, 4.6, 4, "Y")
+    g.oval(bx + 1, by, 1.4, 1.4, "K")
+    g.path([(bx - 4, by - 1), (bx - 2, by), (bx - 3, by + 2)], "w")
+    g.line(11, 17, bx - 2, by + 1, "E", 2)
+    g.rect(bx - 1, by + 1, bx, by + 2, "S")
+    g.line(19, 17, (bx + nx) / 2, (by + ny) / 2, "E", 2)
+    g.rect((bx + nx) / 2, (by + ny) / 2, (bx + nx) / 2 + 2, (by + ny) / 2 + 1, "S")
+    if pose in ("strike", "cast"):
+        for x, y in ((nx + 1, ny - 7), (nx - 6, ny - 9)):
+            g.line(x, y, x, y + 4, "H")
+            g.rect(x - 2, y + 4, x, y + 5, "H")
+            g.dot(x + 1, y + 1, "H")
+    return _finish(g, 24, 2)
+
+
+def duelist(pose):
+    """Ansel. Perfect coat, perfect posture, no idea who he's waiting for. The other glove is missing."""
+    g = _new(pose)
+    s = _step(g)
+    f = {"strike": -4, "windup": 2, "breathe": 1}.get(pose, 0)
+    g.poly([(9, 15), (13, 15), (12, 24), (6, 29), (3 + f, 28), (6, 22)], "I")     # coat tails
+    g.rect(11, 24, 14, 28, "N")
+    g.poly([(16, 24), (19, 24), (20 + s, 28), (17 + s, 28)], "N")
+    g.rect(10, 27, 14, 30, "D")
+    g.rect(17 + s, 27, 22 + s, 30, "D")
+    g.poly([(10, 14), (20, 14), (20, 25), (10, 25)], "A")
+    g.rect(14, 14, 17, 21, "H")                                          # shirt front and cravat
+    g.dots([(15, 15), (16, 15), (15, 17), (16, 17), (14, 16), (17, 16)], "N")
+    g.line(10, 15, 10, 24, "I")
+    g.line(20, 15, 20, 24, "I")
+    g.dots([(12, 17), (12, 20), (12, 23), (19, 17), (19, 20), (19, 23)], "G")
+    g.rect(10, 24, 20, 25, "R")
+    g.line(8, 12, 21, 13, "I", 2)                                        # collar, turned up
+    g.oval(15, 7, 5.6, 6.2, "K")
+    g.rect(12, 5, 20, 12, "S")
+    g.rect(12, 7, 12, 12, "s")
+    g.poly([(9, 7), (10, 1), (17, -1), (22, 3), (16, 5), (12, 5), (12, 9)], "K")
+    g.path([(9, 8), (6, 11), (5, 15)], "K", 2)                           # tail of hair, ribboned
+    g.rect(7, 9, 8, 11, "R")
+    g.line(12, 1, 17, 1, "u")
+    _eyes(g, 15, 19, 7)
+    g.dots([(14, 5), (15, 5), (19, 5), (20, 5)], "K")
+    g.dot(17, 9, "s")
+    g.dots([(15, 10), (16, 10), (18, 10), (19, 10), (14, 11), (20, 11)], "K")     # thin moustache
+    if pose in ("hurt", "down", "strike"):
+        g.rect(16, 12, 18, 12, "K")
+    # free hand behind his back, or flung out
+    if pose in ("strike", "cast"):
+        g.path([(10, 16), (4, 13), (0, 8)], "A", 3)
+        g.rect(-1, 5, 1, 7, "S")
+    elif pose == "windup":
+        g.path([(10, 16), (5, 17), (3, 12)], "A", 3)
+        g.rect(2, 9, 4, 11, "S")
+    else:
+        g.path([(10, 16), (6, 19), (9, 22)], "A", 3)
+    # rapier
+    h, t = {"windup": ((15, 18), (4, 3)), "strike": ((29, 16), (43, 15)), "cast": ((24, 14), (24, -5)),
+            "hurt": ((23, 22), (32, 29)), "down": ((23, 22), (30, 12))}.get(pose, ((24, 19), (33, 7)))
+    g.line(19, 16, h[0] - 2, h[1], "A", 3)
+    g.line(*h, *t, "H")
+    g.rect(h[0] - 1, h[1] - 1, h[0] + 1, h[1] + 1, "W")                  # the one glove
+    g.dots([(h[0] - 2, h[1] - 2), (h[0] + 2, h[1] - 2), (h[0] + 2, h[1] + 2), (h[0] - 2, h[1] + 2), (h[0] + 2, h[1])], "G")
+    return _finish(g, 25, 2)
+
+
+def keeper(pose):
+    """Hob, and Biscuit, who is in charge. He looks lost; she never does."""
+    g = _new(pose)
+    # Hob, behind
+    g.rect(6, 25, 8, 29, "D")
+    g.rect(11, 25, 13, 29, "D")
+    g.rect(5, 29, 9, 30, "w")
+    g.rect(11, 29, 15, 30, "w")
+    g.poly([(5, 13), (14, 13), (17, 26), (2, 26)], "L")
+    g.line(9, 14, 9, 25, "l")
+    g.dots([(5, 21), (13, 23), (6, 17)], "l")
+    g.rect(4, 13, 15, 15, "R")                                           # scarf, knitted by someone
+    g.dots([(5, 14), (8, 14), (11, 14), (14, 14)], "N")
+    g.oval(10, 7.5, 5.2, 5.8, "S")
+    g.poly([(3, 6), (17, 5), (15, 2), (11, -2), (6, -1), (4, 2)], "L")
+    g.line(2, 6, 18, 5, "l", 1)
+    g.dots([(5, 1), (4, -1), (3, -3)], "M")                              # leaf in the hat
+    g.poly([(6, 10), (15, 10), (14, 15), (10, 17), (6, 14)], "N")        # white whiskers
+    _eyes(g, 10, 14, 7)
+    g.dots([(12, 9), (13, 9)], "s")
+    if pose in ("strike", "cast"):
+        g.rect(11, 11, 13, 12, "K")
+    if pose in ("strike", "windup"):                                     # pointing the way
+        up = pose == "windup"
+        g.path([(13, 17), (18, 14 if up else 17), (22, 8 if up else 15)], "L", 3)
+        g.rect(23, 6 if up else 14, 25, 8 if up else 16, "S")
+    elif pose == "cast":
+        g.path([(13, 17), (17, 12), (18, 6)], "L", 3)
+        g.rect(18, 3, 20, 5, "S")
+        g.path([(4, 17), (0, 12), (0, 7)], "L", 3)
+        g.rect(-1, 4, 1, 6, "S")
+    else:
+        g.path([(13, 17), (16, 20), (18, 22)], "L", 3)
+        g.rect(18, 22, 20, 23, "S")
+    # Biscuit, in front
+    bx, by = {"windup": (18, 25), "strike": (31, 20), "cast": (22, 23), "hurt": (20, 26)}.get(pose, (22, 25))
+    for dx in (-5, -2, 3, 6):
+        kick = 3 if pose == "strike" and dx > 0 else 0
+        g.line(bx + dx, by + 2, bx + dx + kick, min(by + 5, 30), "K", 2)
+    g.oval(bx, by, 8, 4.6, "T")
+    g.oval(bx, by + 2.5, 7, 2.5, "u")
+    g.path([(bx - 8, by - 1), (bx - 11, by - (3 if pose == "breathe" else 1))], "T", 2)
+    hx, hy = bx + 7, by - 2
+    g.poly([(hx - 4, hy - 4), (hx + 2, hy - 4), (hx + 7, hy + 1), (hx + 6, hy + 3), (hx - 3, hy + 4)], "H")
+    g.line(hx - 3, hy - 1, hx + 5, hy + 1, "K", 2)                       # badger stripe
+    g.dots([(hx - 3, hy - 5), (hx - 2, hy - 5)], "K")
+    g.dot(hx + 7, hy + 1, "K")
+    if pose not in SHUT:
+        g.dot(hx + 1, hy, "H")
+    if pose in ("strike", "windup"):
+        g.rect(hx + 2, hy + 3, hx + 6, hy + 5, "K")
+        g.dots([(hx + 3, hy + 3), (hx + 6, hy + 3), (hx + 4, hy + 5)], "H")
+    g.line(hx - 4, hy - 3, hx - 4, hy + 4, "R")                          # collar
+    g.dot(hx - 4, hy + 5, "G")
+    return _finish(g, 24, 1)
+
+
+def sexton(pose):
+    """Morrow. Tall, muddy and unhurried. The lantern on her hip is for other people."""
+    g = _new(pose)
+    s = _step(g)
+    g.rect(11, 25, 14, 28, "D")
+    g.rect(16 + s, 25, 19 + s, 28, "D")
+    g.rect(10, 28, 15, 30, "w")
+    g.rect(16 + s, 28, 22 + s, 30, "w")
+    g.poly([(10, 13), (20, 13), (23, 27), (19, 26), (15, 28), (11, 26), (6, 28), (8, 19)], "O")   # long coat
+    g.poly([(14, 14), (18, 14), (19, 25), (13, 25)], "D")
+    g.dots([(8, 26), (10, 25), (21, 25), (20, 23)], "w")                 # mud
+    g.rect(9, 20, 21, 21, "K")
+    g.rect(15, 20, 16, 21, "G")
+    g.line(8, 21, 7, 23, "K")                                            # lantern
+    g.rect(5, 23, 9, 27, "K")
+    g.rect(6, 24, 8, 26, "Y" if pose == "blink" else "G")
+    g.dot(7, 25, "H")
+    g.poly([(8, 14), (11, 11), (20, 11), (22, 14), (15, 17)], "Y")       # straw-coloured shawl
+    g.line(10, 14, 15, 16, "y")
+    g.poly([(9, 5), (13, 4), (12, 14), (8, 19), (6, 18), (9, 12)], "T")  # one long grey plait
+    g.dots([(8, 14), (7, 16), (9, 12)], "t")
+    g.oval(15.5, 7, 5.4, 6, "W")
+    g.rect(12, 5, 20, 12, "W")
+    g.rect(12, 6, 12, 12, "w")
+    _eyes(g, 15, 19, 7)
+    g.dots([(14, 6), (15, 5), (16, 5), (18, 5), (19, 5), (20, 6)], "t")
+    g.dots([(17, 9), (17, 10)], "w")
+    if pose in ("hurt", "down"):
+        g.rect(16, 11, 18, 11, "K")
+    elif pose == "strike":
+        g.rect(15, 11, 19, 12, "K")
+        g.rect(16, 11, 18, 11, "H")
+    else:
+        g.rect(15, 11, 19, 11, "K")
+    g.poly([(4, 4), (27, 4), (24, 2), (7, 2)], "D")                      # wide flat hat
+    g.poly([(10, 2), (21, 2), (20, -4), (11, -4)], "D")
+    g.rect(10, 0, 21, 1, "R")
+    # spade: (handle end, blade)
+    a, b = {"windup": ((16, 22), (0, 2)), "strike": ((16, 15), (34, 21)), "cast": ((26, 28), (26, 0)),
+            "hurt": ((20, 14), (29, 28)), "down": ((25, 6), (25, 27))}.get(pose, ((26, 4), (26, 25)))
+    g.line(*a, *b, "Y", 2)
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = max((dx * dx + dy * dy) ** .5, 1)
+    ux, uy = dx / n, dy / n
+    p = lambda u, v: (b[0] + ux * u - uy * v, b[1] + uy * u + ux * v)
+    g.poly([p(-2, -4), p(-2, 4), p(4, 4), p(7, 0), p(4, -4)], "A")
+    g.line(*p(-1, -2), *p(4, -2), "H")
+    for t in ((.3, .6) if pose != "cast" else (.45, .7)):
+        hx, hy = a[0] + dx * t, a[1] + dy * t
+        g.line(19 if t > .4 else 13, 16, hx, hy, "O", 3)
+        g.rect(hx - 1, hy - 1, hx + 1, hy + 1, "W")
+    return _finish(g, 25, 2)
+
+
+HEROES = {"warden": warden, "striker": striker, "mender": mender, "hexer": hexer, "runesmith": runesmith,
+          "bard": bard, "duelist": duelist, "keeper": keeper, "sexton": sexton}

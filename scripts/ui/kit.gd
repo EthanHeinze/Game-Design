@@ -119,7 +119,7 @@ static func choice(title: String, detail: String, pressed: Callable, width: int,
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.position = Vector2(16, 11)
 	v.add_child(label(title, 24, GOLD))
-	v.add_child(prose(detail, 19, width - 32))
+	v.add_child(prose(detail, 21, width - 32))
 	b.add_child(v)
 	v.resized.connect(func(): b.custom_minimum_size.y = v.size.y + 22)
 	if not enabled:
@@ -139,10 +139,18 @@ static func picture(path: String, scale_factor: int) -> TextureRect:
 	return t
 
 
+## A passive item's picture. Hovering over it says what the item does.
+static func item_icon(id: String, scale_factor: int) -> TextureRect:
+	var t := picture("items/%s" % id, scale_factor)
+	t.mouse_filter = Control.MOUSE_FILTER_PASS # clicks still reach the panel behind
+	t.tooltip_text = "%s\n%s\n\"%s\"" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id), ItemLibrary.ITEMS[id]["lore"].replace("\"", "")]
+	return t
+
+
 static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(width, 18)
+	bar.custom_minimum_size = Vector2(width, 24)
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bg := StyleBoxFlat.new()
@@ -157,7 +165,9 @@ static func hp_bar(hp: int, max_hp: int, fill: Color, width: int) -> ProgressBar
 	bar.add_theme_stylebox_override("fill", fg)
 	bar.max_value = max_hp
 	bar.value = hp
-	var l := label("%d / %d" % [hp, max_hp], 16, TEXT, true)
+	var l := label("%d / %d" % [hp, max_hp], 22, Color.WHITE, true)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.12))
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.add_child(l)

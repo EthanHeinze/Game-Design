@@ -84,9 +84,9 @@ func _build_layout() -> void:
 
 	var info := Kit.hbox(18)
 	main.add_child(info)
-	_energy_label = Kit.label("", 29, Kit.GOLD)
+	_energy_label = Kit.label("", 33, Kit.GOLD)
 	info.add_child(_energy_label)
-	_piles_label = Kit.label("", 19, Kit.DIM)
+	_piles_label = Kit.label("", 22, Kit.DIM)
 	_piles_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(_piles_label)
 	_end_turn_button = Kit.button("End Turn", _on_end_turn, 170, "end_turn")
@@ -112,7 +112,7 @@ func _build_layout() -> void:
 	_log_text = RichTextLabel.new()
 	_log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_text.scroll_following = true
-	_log_text.add_theme_font_size_override("normal_font_size", 16)
+	_log_text.add_theme_font_size_override("normal_font_size", 18)
 	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
 	log_v.add_child(_log_text)
 
@@ -132,6 +132,7 @@ func _build_layout() -> void:
 		_shown = units
 		_refresh_units())
 	_animator.synced.connect(_on_synced)
+	_animator.item_used.connect(func(holder, item): Motion.pop(_plates[holder]["items"][item], 1.6))
 	_animator.foe_moving.connect(func(move):
 		_intent_name.text = "%s!" % move
 		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
@@ -151,7 +152,7 @@ func _build_enemy() -> Control:
 	intent_panel.add_child(iv)
 	_intent_name = Kit.label("", 20, Kit.GOLD, true)
 	iv.add_child(_intent_name)
-	_intent_label = Kit.prose("", 18, 300, Kit.TEXT, true)
+	_intent_label = Kit.prose("", 23, 300, Kit.TEXT, true)
 	_intent_label.add_theme_constant_override("line_spacing", 0)
 	iv.add_child(_intent_label)
 
@@ -164,7 +165,7 @@ func _build_enemy() -> Control:
 	v.add_child(_enemy_name)
 	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
 	v.add_child(_enemy_bar)
-	_enemy_status = Kit.label("", 18, Kit.BLUE, true)
+	_enemy_status = Kit.label("", 22, Kit.BLUE, true)
 	v.add_child(_enemy_status)
 	return v
 
@@ -172,7 +173,7 @@ func _build_enemy() -> Control:
 func _build_plate(u: Unit) -> Control:
 	var v := Kit.vbox(2)
 	v.custom_minimum_size = Vector2(150, 0)
-	var marker := Kit.label(" ", 19, Kit.DANGER, true)
+	var marker := Kit.label(" ", 23, Kit.DANGER, true)
 	v.add_child(marker)
 	var panel := Kit.panel()
 	panel.gui_input.connect(func(event):
@@ -191,11 +192,18 @@ func _build_plate(u: Unit) -> Control:
 	inner.add_child(name_label)
 	var bar := Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128)
 	inner.add_child(bar)
-	var status := Kit.prose(" ", 16, 128, Kit.BLUE, true)
-	status.custom_minimum_size.y = 36
+	var status := Kit.prose(" ", 20, 132, Kit.BLUE, true)
+	status.custom_minimum_size.y = 42
 	status.add_theme_constant_override("line_spacing", 0)
 	inner.add_child(status)
-	_plates[u.id] = {"marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	var row := Kit.hbox(6, true)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(row)
+	var icons := {}
+	for id in u.items:
+		icons[id] = Kit.item_icon(id, 2)
+		row.add_child(icons[id])
+	_plates[u.id] = {"items": icons, "marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
 	return v
 
 
@@ -226,6 +234,10 @@ func _status_text(u: Unit) -> String:
 		bits.append("Taunt")
 	if u.strength > 0:
 		bits.append("Strength %d" % u.strength)
+	if u.riposte > 0:
+		bits.append("Riposte %d" % u.riposte)
+	if u.companion > 0:
+		bits.append("Biscuit %d" % u.companion)
 	if u.burn > 0:
 		bits.append("Burn %d" % u.burn)
 	if u.exposed > 0:
@@ -239,6 +251,8 @@ func _trait_text(u: Unit) -> String:
 	var lines := PackedStringArray()
 	for t in u.traits:
 		lines.append("%s: %s" % [PartyLibrary.TRAITS[t]["name"], PartyLibrary.TRAITS[t]["text"]])
+	for id in u.items:
+		lines.append("%s: %s" % [ItemLibrary.ITEMS[id]["name"], ItemLibrary.describe(id)])
 	return "\n".join(lines)
 
 

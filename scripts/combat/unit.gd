@@ -13,7 +13,12 @@ var burn: int = 0
 var exposed: int = 0
 var weakened: int = 0
 var taunting: bool = false
+## Damage dealt back per hit taken, until the next player turn.
+var riposte: int = 0
+## How hard this unit's animal bites at the end of a turn.
+var companion: int = 0
 var traits: Array = []
+var items: Array = []
 
 
 func _init(p_id: String, p_name: String, p_max_hp: int) -> void:
@@ -26,7 +31,7 @@ func _init(p_id: String, p_name: String, p_max_hp: int) -> void:
 ## A snapshot for the screen to show while the rules have already moved on.
 func copy() -> Unit:
 	var u := Unit.new(id, display_name, max_hp)
-	for key in ["hp", "block", "strength", "burn", "exposed", "weakened", "taunting", "traits"]:
+	for key in ["hp", "block", "strength", "burn", "exposed", "weakened", "taunting", "riposte", "companion", "traits", "items"]:
 		u.set(key, get(key))
 	return u
 

@@ -46,12 +46,10 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 		_add_picture("icons/%s" % card.icon(), Vector2(97, 40), Vector2(42, 42))
 
 	if card.owner_id != "curse":
-		_add_picture("ui/cost_gem", Vector2(-4, -4), Vector2(30, 30))
-		_add_text(str(card.cost), 25, INK, Rect2(-4, -5, 30, 30))
+		_add_picture("ui/cost_gem", Vector2(-4, -4), Vector2(38, 38))
+		_add_text(str(card.cost), 32, INK, Rect2(-4, -5, 38, 38))
 	_add_text(card.name, 19, Color(0.12, 0.42, 0.24) if card.upgraded else INK, Rect2(6, 87, SIZE.x - 12, 20))
-	var desc := _add_text(card.text, 20, INK.lightened(0.1), Rect2(11, 107, SIZE.x - 22, 78), true)
-	desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	desc.add_theme_constant_override("line_spacing", -3)
+	_add_rules(card.text)
 
 	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
 	_set_state(card, reason, relay_ready, selected)
@@ -136,6 +134,22 @@ func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:
 	t.position = pos
 	t.size = sz
 	_body.add_child(t)
+
+
+## Rules text, with its numbers larger and in red so they read at a glance.
+func _add_rules(text: String) -> void:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.scroll_active = false
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_theme_font_size_override("normal_font_size", 19)
+	r.add_theme_color_override("default_color", INK.lightened(0.1))
+	r.add_theme_constant_override("line_separation", -5)
+	r.position = Vector2(9, 106)
+	r.size = Vector2(SIZE.x - 18, 84)
+	var numbers := RegEx.create_from_string("[+x]?\\d+")
+	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=25][color=#a3172b]$0[/color][/font_size]", true)
+	_body.add_child(r)
 
 
 func _add_text(text: String, font_size: int, color: Color, rect: Rect2, wrap := false) -> Label:

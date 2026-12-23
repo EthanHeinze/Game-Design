@@ -73,7 +73,7 @@ func pressable(node: Node) -> Array:
 	var out := []
 	for c in node.get_children():
 		if (c is Button and not c.disabled) or (c is CardView and c._enabled and c.picked.has_connections()):
-			if not (c is Button and (c.text.begins_with("Deck") or c.tooltip_text.begins_with("Sound"))):
+			if not (c is Button and (c.text.begins_with("Deck") or c.text == "Party" or c.tooltip_text.begins_with("Sound"))):
 				out.append(c)
 		out.append_array(pressable(c))
 	return out

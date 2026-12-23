@@ -12,6 +12,10 @@ const KEYWORDS := {
 	"Expose": "Exposed: takes 50% more damage from attacks.",
 	"Weaken": "Weakened: deals 25% less attack damage.",
 	"Strength": "Strength: adds to every hit for the rest of the fight.",
+	"Chorus": "Chorus: counts the party members who have played a card this turn, including this one.",
+	"Riposte": "Riposte: every hit they take deals this much back. Lasts until your next turn.",
+	"Biscuit": "Biscuit: bites for her strength at the end of each of your turns, while the Keeper is standing.",
+	"Unearth": "Unearth: return your latest discards to your hand.",
 	"Fades": "Fades: gone for the rest of this fight once played.",
 }
 
@@ -48,13 +52,13 @@ func icon() -> String:
 	if owner_id == "curse":
 		return "skull"
 	match effects[0]["type"]:
-		"damage", "damage_from_block", "damage_from_burn", "lose_hp": return "sword"
-		"block", "taunt": return "shield"
+		"damage", "damage_from_block", "damage_from_burn", "damage_chorus", "damage_from_riposte", "damage_from_discard", "companion_strike", "lose_hp": return "sword"
+		"block", "block_chorus", "taunt", "riposte": return "shield"
 		"heal", "revive", "cleanse": return "heart"
 		"burn": return "flame"
 		"expose": return "eye"
 		"weaken": return "down"
-		"draw": return "cards"
+		"draw", "unearth": return "cards"
 		"energy": return "bolt"
 	return "star"
 
@@ -80,6 +84,16 @@ static func describe(p_effects: Array, owner_name: String, p_fades: bool) -> Str
 				line = "Deal %d%s." % [n, "" if times == 1 else " x%d" % times]
 			"damage_from_block": line = "Deal damage equal to %s's Block." % owner_name
 			"damage_from_burn": line = "Deal damage equal to the enemy's Burn%s." % (" +%d" % n if n > 0 else "")
+			"damage_chorus": line = "Chorus: deal %d per member." % n
+			"block_chorus": line = "Chorus: all allies gain %d Block per member." % n
+			"damage_from_riposte": line = "Deal %d plus %s's Riposte." % [n, owner_name]
+			"damage_from_discard": line = "Deal %d, +1 per card in your discard pile." % n
+			"companion_strike":
+				var bites := int(e.get("times", 1))
+				line = "Biscuit bites now for +%d%s." % [n, "" if bites == 1 else ", x%d" % bites]
+			"companion": line = "Biscuit gets %d stronger." % n
+			"riposte": line = "Riposte %d." % n
+			"unearth": line = "Unearth %d." % n
 			"block":
 				match t:
 					"all": line = "All allies gain %d Block." % n

@@ -76,6 +76,49 @@ func _initialize() -> void:
 	await shot("16_ending")
 	main._fight({"type": "boss", "id": "archivist"})
 	await shot("17_archivist")
+	main._meeting_screen("sexton")
+	await shot("24_meeting")
+	run.recruit_wanderer("sexton")
+	main._fit_in("sexton")
+	await shot("25_full")
+	run.recruit_wanderer("bard")
+	run.swap("striker", "bard")
+	run.swap("warden", "sexton")
+	run.gain_item("lute" if "lute" not in run.hero("bard")["items"] else "dancing_shoes")
+	main._rest_screen()
+	await shot("26_rest")
+	main._camp_screen()
+	await shot("27_camp")
+	main._item_screen()
+	await shot("28_item")
+	main._shop_screen()
+	await shot("29_shop")
+	main._show_party()
+	await shot("30_party")
+	main._fight({"type": "fight", "id": "court_knight"})
+	await create_timer(1.0).timeout
+	for id in ["opening_note", "headstone", "everyone_sings", "procession"]:
+		fight_ui().combat.hand.append(CardLibrary.make(id))
+	fight_ui().combat.play_card(5)
+	await create_timer(0.45).timeout
+	root.get_texture().get_image().save_png("%s/31_new_fight.png" % out)
+	await shot("32_new_fight")
+	run.camp.clear()
+	run.members.clear()
+	run.deck.clear()
+	for id in ["duelist", "keeper", "mender", "hexer"]:
+		run.recruit(id)
+	main._fight({"type": "fight", "id": "hound"})
+	await create_timer(1.0).timeout
+	for id in ["sic_em", "en_garde", "riposte"]:
+		fight_ui().combat.hand.append(CardLibrary.make(id))
+	fight_ui().combat.play_card(6)
+	fight_ui().combat.play_card(5)
+	await create_timer(1.3).timeout
+	fight_ui()._on_end_turn()
+	await create_timer(1.0).timeout
+	root.get_texture().get_image().save_png("%s/33_new_fight.png" % out)
+	await create_timer(4.0).timeout
 	main._fight({"type": "boss", "id": "queen"})
 	await shot("18_queen")
 	run.members.remove_at(3)
@@ -102,7 +145,7 @@ func _initialize() -> void:
 	run.deck.clear()
 	for id in CardLibrary.CARDS:
 		run.add_card(id, id != "forgotten")
-	for page in 3:
+	for page in 5:
 		main._pick_card("Every card", range(page * 21, mini(page * 21 + 21, run.deck.size())), false, false)
 		await shot("19_cards_%d" % page)
 	RunState.delete_save()

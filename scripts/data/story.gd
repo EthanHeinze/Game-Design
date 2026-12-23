@@ -20,7 +20,14 @@ const ACTS := [
 	{"name": "The Crown of Vael", "goal": "Reach the Queen, and make her remember."},
 ]
 
-const RECRUIT_TEXT := "Two people are sheltering on the archive steps, and there's only room in the boat for one more.\n\nWhoever you take joins the party, and brings 4 cards with them."
+const RECRUIT_TEXT := "Two people are sheltering on the archive steps, and there's only room in the boat for one more.\n\nWhoever you take brings 4 cards with them."
+
+## Meeting a wanderer. Their own words are in PartyLibrary, under "found".
+const MEETING_TITLE := "Someone Who Remembers"
+const MEETING_JOIN := "{who} brings 4 cards and items of their own. {item}"
+const MEETING_PART := {"label": "Share supper and part ways", "hint": "Heal everyone 8. You won't meet {who} again.",
+	"result": "You split what there is. In the morning {who} is already a shape on the road, going the other way, still remembering."}
+const MEETING_FULL := "Four can fight, and the rest keep the camp. Who waits there for now? They take their cards with them, and you can change your mind at any campfire."
 
 # ------------------------------------------------------------------ the twist
 # Odile didn't just write the spell: she cast it, and not for the Queen. Maren died in her care.
@@ -28,9 +35,10 @@ const RECRUIT_TEXT := "Two people are sheltering on the archive steps, and there
 # {who} is the recruit the party didn't pick in act 2. See RunState.stand_in().
 
 const LAST_PAGE_TEXT := "That night Kestrel keeps their voice down. \"She read that page twice. She only told us about it once.\"\n\nAcross the fire is {who}, who you left on the archive steps, and who walked the long way round to find you. There are still only four places in this party."
+const LAST_PAGE_LEAVE_CAMP := "Odile goes for good, and takes her cards. {who} waits at your camp with 4 cards and as many traits and items as Odile had."
 const LAST_PAGE_KEEP := {"label": "Trust Odile", "hint": "Your party and deck stay as they are.",
 	"result": "\"She wrote it,\" says Bram. \"She should be there when it ends.\"\n\nOdile has heard all of it. She smiles, and mends the hole in your sleeve, and doesn't say anything."}
-const LAST_PAGE_LEAVE := {"label": "Leave Odile by the river", "hint": "Odile goes, and her cards leave your deck. {who} joins with 4 cards and as many traits as Odile had.",
+const LAST_PAGE_LEAVE := {"label": "Leave Odile by the river", "hint": "Odile goes, and her cards leave your deck. {who} joins with 4 cards and as many traits and items as Odile had.",
 	"result": "She doesn't argue. That's the part you keep thinking about.\n\n\"You'll want this, then,\" she says, and hands over her second-best bandages. When you look back from the hill, there's nobody by the river at all."}
 
 const REVEAL_QUEEN := "The Queen is on her knees. For the first time in a year, her eyes are clear.\n\n\"I never asked for a spell,\" says Ysolde. \"I wanted to miss her. I've been holding this shut with both hands, so it couldn't take any more of you.\"\n\nThe light rolls out of her fingers and across the floor.\n\n\"She told me it was medicine.\""
@@ -38,7 +46,7 @@ const REVEAL_KEPT := "It stops against Odile's shoe. She picks it up as if she'd
 const REVEAL_LEFT := "It stops against somebody's shoe. Odile picks it up as if she'd dropped it.\n\n\"You were right to leave me by the river,\" she says. \"It didn't matter. I only needed someone to get it away from her.\""
 const REVEAL_WHY := "\"Maren was my patient,\" says Odile. \"Bram went for a blanket. I was the one in the chair. I gave her the wrong dose, and I watched.\n\n\"So I cast it. Not for the Queen. For me. I only wanted to forget one night.\"\n\nThe light climbs her staff.\n\n\"It didn't work on me. It worked on everybody else. But if there's nobody left who remembers her, then it never happened. Do you see? Nobody will ever have to hurt again.\""
 const REVEAL_TEAM_KEPT := "She was one of you. She isn't now.\n\nBut boots are hammering up the stairs: {who} never stopped following you. And everything Odile taught you is still in your hands.\n\nThe Queen puts her palm to the floor, and gives you what strength she has left."
-const REVEAL_TEAM_KEPT_RULES := "{who} joins with 4 upgraded cards and as many traits as Odile had. Odile's cards stay in your deck as Lessons, which nobody has to be standing to play. Everyone is fully healed."
+const REVEAL_TEAM_KEPT_RULES := "{who} joins with 4 upgraded cards and as many traits and items as Odile had. Odile's cards stay in your deck as Lessons, which nobody has to be standing to play. Everyone is fully healed."
 const REVEAL_TEAM_LEFT := "\"I knew it,\" says Kestrel, and doesn't sound pleased.\n\nFour of you, and one of her. The Queen puts her palm to the floor, and gives you what strength she has left."
 const REVEAL_TEAM_LEFT_RULES := "Everyone is fully healed."
 

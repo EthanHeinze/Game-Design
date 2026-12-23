@@ -17,6 +17,9 @@ const PRICE_CARD := 45
 const PRICE_RARE := 70
 const PRICE_REMOVE := 50
 const PRICE_SUPPER := 30
+const PRICE_ITEM := 65
+## Chance that a fight leaves a passive item behind.
+const ITEM_CHANCE := {"fight": 0.35, "elite": 1.0, "boss": 0.0}
 const SILVER := {"fight": [18, 26], "elite": [34, 44], "boss": [50, 60]}
 
 ## Which rooms each map column can hold. Repeats are weights.
@@ -33,8 +36,14 @@ var act := 0
 var map: Array = []
 var column := -1
 var lane := 0
-## {"id", "hp", "max_hp", "traits"} per member.
+## {"id", "hp", "max_hp", "traits", "items"} per member.
 var members: Array = []
+## Heroes who wait at camp. The same, plus "cards": what they take out of the deck with them.
+var camp: Array = []
+## Per act, the column after which a wanderer turns up, or -1. Two or three a campaign.
+var meetings: Array = []
+## Wanderers already met, whether or not they joined.
+var met: Array = []
 ## {"id", "up"} per card.
 var deck: Array = []
 var silver := 40
@@ -55,20 +64,46 @@ static func new_run(seed_value: int = -1) -> RunState:
 	for id in PartyLibrary.STARTING_PARTY:
 		r.recruit(id)
 	r._build_map()
+	r._plan_meetings()
 	return r
 
 
 # ---------------------------------------------------------------- party
 
-func recruit(id: String, upgraded := false) -> void:
-	var m: Dictionary = PartyLibrary.MEMBERS[id]
-	members.append({"id": id, "hp": m["hp"], "max_hp": m["hp"], "traits": []})
-	for card in m["cards"]:
-		add_card(card, upgraded)
+## Adds a hero to the party, or to the camp if the party is full. `up` of their cards come upgraded,
+## and `traits` says how many traits they have already learnt.
+func recruit(id: String, up := 0, traits := 0) -> void:
+	var info: Dictionary = PartyLibrary.MEMBERS[id]
+	var m := {"id": id, "hp": info["hp"], "max_hp": info["hp"], "traits": [], "items": [info["items"][0]]}
+	if is_full():
+		m["cards"] = []
+		camp.append(m)
+	else:
+		members.append(m)
+	for i in info["cards"].size():
+		add_card(info["cards"][i], i < up)
+	for t in info["traits"].slice(0, traits):
+		learn_trait({"member": id, "trait": t})
+
+
+func is_full() -> bool:
+	return members.size() >= PartyLibrary.PARTY_SIZE
+
+
+## `out` goes to camp and `back` takes their place. Each brings their own cards.
+func swap(out: String, back: String) -> void:
+	var leaving := member(out)
+	var joining := hero(back)
+	leaving["cards"] = deck.filter(func(c): return CardLibrary.CARDS[c["id"]]["owner"] == out)
+	deck = deck.filter(func(c): return CardLibrary.CARDS[c["id"]]["owner"] != out)
+	deck.append_array(joining["cards"])
+	joining.erase("cards")
+	camp[camp.find(joining)] = leaving
+	members[members.find(leaving)] = joining
 
 
 func recruits_available() -> Array:
-	return PartyLibrary.RECRUITS.filter(func(id): return member(id).is_empty())
+	return PartyLibrary.RECRUITS.filter(func(id): return hero(id).is_empty())
 
 
 ## The recruit nobody picked. They take Odile's place, whenever that comes.
@@ -76,8 +111,9 @@ func stand_in() -> String:
 	return recruits_available()[0]
 
 
+## Whether Odile is still travelling with the party, at camp or not.
 func traitor_is_here() -> bool:
-	return not member(TRAITOR).is_empty()
+	return not hero(TRAITOR).is_empty()
 
 
 ## Before act 3: the party leaves Odile behind, and her cards go with her.
@@ -86,30 +122,41 @@ func leave_traitor() -> void:
 	_replace_traitor(false)
 
 
-## Before the last fight: Odile turns on the party. If she was still in it, what she taught them
+## Before the last fight: Odile turns on the party. If she was in it, what she taught them
 ## stays, so a player who built around her isn't left with a broken deck.
 func traitor_turns() -> void:
-	if traitor_is_here():
+	if not member(TRAITOR).is_empty():
 		for c in deck:
 			if CardLibrary.CARDS[c["id"]]["owner"] == TRAITOR:
 				c["lesson"] = true
 		_replace_traitor(true)
+	else:
+		camp.erase(hero(TRAITOR))
 	heal_all(999)
 
 
-## Whoever steps in has grown as much as Odile had, so no trait is wasted. Someone who joins `late`
-## has been on the road alone since act 2, and brings better cards for it.
+## Whoever steps in has grown as much as Odile had, so no trait or item is wasted. Someone who
+## joins `late` has been on the road alone since act 2, and brings better cards for it.
 func _replace_traitor(late: bool) -> void:
-	var grown: int = member(TRAITOR)["traits"].size()
+	var gone := hero(TRAITOR)
 	var id := stand_in()
-	members.erase(member(TRAITOR))
-	recruit(id, late)
-	for t in PartyLibrary.MEMBERS[id]["traits"].slice(0, grown):
-		learn_trait({"member": id, "trait": t})
+	members.erase(gone)
+	camp.erase(gone)
+	recruit(id, 4 if late else 0, gone["traits"].size())
+	hero(id)["items"] = PartyLibrary.MEMBERS[id]["items"].slice(0, gone["items"].size())
 
 
+## Someone in the party, or {}.
 func member(id: String) -> Dictionary:
 	for m in members:
+		if m["id"] == id:
+			return m
+	return {}
+
+
+## Someone in the party or at camp, or {}.
+func hero(id: String) -> Dictionary:
+	for m in members + camp:
 		if m["id"] == id:
 			return m
 	return {}
@@ -119,8 +166,9 @@ func member_ids() -> Array:
 	return members.map(func(m): return m["id"])
 
 
+## Heals everyone, camp included.
 func heal_all(amount: int) -> void:
-	for m in members:
+	for m in members + camp:
 		_heal(m, amount)
 
 
@@ -145,17 +193,66 @@ func trait_choices() -> Array:
 
 
 func learn_trait(choice: Dictionary) -> void:
-	var m := member(choice["member"])
+	var m := hero(choice["member"])
 	m["traits"].append(choice["trait"])
 	var hp: int = PartyLibrary.TRAITS[choice["trait"]].get("hp", 0)
 	m["max_hp"] += hp
 	m["hp"] += hp
 
 
+# ---------------------------------------------------------------- items
+
+## Up to three items to choose from, each for a different party member.
+func item_choices() -> Array:
+	var out := []
+	for m in members:
+		var left: Array = PartyLibrary.MEMBERS[m["id"]]["items"].filter(func(i): return i not in m["items"])
+		if not left.is_empty():
+			out.append(left[rng.randi_range(0, left.size() - 1)])
+	_shuffle(out)
+	return out.slice(0, 3)
+
+
+func gain_item(id: String) -> void:
+	hero(ItemLibrary.owner_of(id))["items"].append(id)
+
+
+func finds_item(tier: String) -> bool:
+	return rng.randf() < ITEM_CHANCE[tier]
+
+
+# ---------------------------------------------------------------- meetings
+
+## One in each of the first two acts, and an even chance of another in the last.
+func _plan_meetings() -> void:
+	meetings = [rng.randi_range(1, 3), rng.randi_range(1, 3), rng.randi_range(1, 3) if rng.randf() < 0.5 else -1]
+
+
+## Who turns up on the road now, or "". Asking uses the meeting up.
+func meeting_due() -> String:
+	if act >= meetings.size() or column < 0 or column != meetings[act]:
+		return ""
+	meetings[act] = -1
+	var who := PartyLibrary.WANDERERS.filter(func(id): return id not in met)
+	if who.is_empty():
+		return ""
+	var id: String = who[rng.randi_range(0, who.size() - 1)]
+	met.append(id)
+	return id
+
+
+## Wanderers met later have been through more, so they can keep up with the party.
+func recruit_wanderer(id: String) -> void:
+	recruit(id, 1 + act * 2, act)
+	hero(id)["items"] = PartyLibrary.MEMBERS[id]["items"].slice(0, 1 + act)
+
+
 # ---------------------------------------------------------------- deck
 
+## A card for someone at camp waits there with them.
 func add_card(id: String, up := false) -> void:
-	deck.append({"id": id, "up": up})
+	var owner := hero(CardLibrary.CARDS[id]["owner"])
+	(owner["cards"] if owner.has("cards") else deck).append({"id": id, "up": up})
 
 
 func upgradable() -> Array:
@@ -265,6 +362,7 @@ func make_combat(foe_id: String, seed_value: int = -1) -> CombatState:
 		var u := Unit.new(m["id"], PartyLibrary.member_name(m["id"]), m["max_hp"])
 		u.hp = m["hp"]
 		u.traits = m["traits"]
+		u.items = m["items"]
 		party.append(u)
 	var cards: Array[CardDef] = []
 	for i in deck.size():
@@ -314,7 +412,7 @@ func ending() -> String:
 # ---------------------------------------------------------------- rest and shop
 
 func rest() -> void:
-	for m in members:
+	for m in members + camp:
 		_heal(m, int(ceil(m["max_hp"] * REST_HEAL)))
 
 
@@ -341,15 +439,17 @@ func apply_ops(ops: Array) -> Array:
 	for op in ops:
 		match op[0]:
 			"heal_all": heal_all(op[1])
-			"heal": _heal(member(op[1]), op[2])
-			"hurt_all": heal_all(-op[1])
-			"hurt": _heal(member(op[1]), -op[2])
-			"max_hp_all":
+			"heal": _heal(hero(op[1]), op[2])
+			"hurt_all":
 				for m in members:
+					_heal(m, -op[1])
+			"hurt": _heal(hero(op[1]), -op[2])
+			"max_hp_all":
+				for m in members + camp:
 					m["max_hp"] += op[1]
 					m["hp"] += op[1]
 			"max_hp":
-				member(op[1])["max_hp"] += op[2]
+				hero(op[1])["max_hp"] += op[2]
 			"silver": silver += op[1]
 			"card": add_card(op[1])
 			"card_up": add_card(op[1], true)
@@ -364,7 +464,7 @@ func apply_ops(ops: Array) -> Array:
 # ---------------------------------------------------------------- saving
 
 const SAVED := ["act", "map", "column", "lane", "members", "deck", "silver", "released",
-	"bound", "queen_hp", "removals", "seen_events"]
+	"bound", "queen_hp", "removals", "seen_events", "camp", "meetings", "met"]
 
 
 func save() -> void:
@@ -388,7 +488,13 @@ static func load_run() -> RunState:
 	var r := RunState.new()
 	r.rng.randomize()
 	for key in SAVED:
-		r.set(key, data[key])
+		if data.has(key): # saves from before heroes and items lack some
+			r.set(key, data[key])
+	for m in r.members:
+		if not m.has("items"):
+			m["items"] = [PartyLibrary.MEMBERS[m["id"]]["items"][0]]
+	if not data.has("meetings"):
+		r._plan_meetings()
 	return r
 
 

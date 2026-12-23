@@ -47,6 +47,15 @@ func _rules() -> void:
 	test_meetings()
 	test_princess()
 	test_previews()
+	test_people()
+	test_clues()
+	test_reaching()
+	test_moods()
+	test_who_is_where()
+	test_queues()
+	test_rare_luck()
+	test_gifts()
+	test_kingdom()
 	test_save()
 
 
@@ -645,7 +654,8 @@ func test_previews() -> void:
 			for card in CardLibrary.reward_pool([m["id"]], false):
 				run.add_card(card)
 		var foes := FoeLibrary.FOES.keys()
-		wrong.append_array(_fight_as_shown(run.make_combat(foes[s % foes.size()], s)))
+		var foe: String = foes[s % foes.size()]
+		wrong.append_array(_fight_as_shown(run.make_combat(foe, s, somebody(foe, s))))
 	check(wrong.is_empty(), "sixty fights went exactly as shown %s" % [wrong.slice(0, 5)])
 
 
@@ -674,6 +684,10 @@ func _fight_as_shown(c: CombatState) -> Array:
 			i -= 1
 		if c.phase != CombatState.Phase.PLAYER_TURN:
 			break
+		if turn == 3 and not c.reached:
+			c.energy = 1
+			for option in c.reach_options(): # one wrong try, or the right one
+				c.reach(option["index"])
 		var coming: Dictionary = c.preview_turn()["party"]
 		lost.clear()
 		c.end_turn()
@@ -683,23 +697,583 @@ func _fight_as_shown(c: CombatState) -> Array:
 	return wrong
 
 
+# ---------------------------------------------------------------- who they were
+
+## A room for this foe, with one of its people in it and any mood it can have.
+func somebody(foe: String, n: int) -> Dictionary:
+	var room := {"id": foe}
+	var people := PeopleLibrary.people(foe)
+	if not people.is_empty():
+		room["who"] = people[n % people.size()]["id"]
+	var moods := FoeLibrary.moods(foe) + [""]
+	room["mood"] = moods[n % moods.size()]
+	return room
+
+
+## A fight against somebody, with the first clue seen and plenty of Energy.
+func meet(foe: String, who: int, seed_value := 1, mood := "", lantern := false) -> CombatState:
+	var run := RunState.new_run(1)
+	if lantern:
+		run.apply_gift("lantern")
+	var c := run.make_combat(foe, seed_value, {"id": foe, "who": PeopleLibrary.people(foe)[who]["id"], "mood": mood})
+	for u in c.party:
+		u.items = []
+	c.start()
+	c.energy = 20
+	return c
+
+
+## The option that is right, or one that is wrong. Only a test may look.
+func option(c: CombatState, right: bool) -> int:
+	for o in c.reach_options():
+		if (o["act"] == c.person["act"]) == right and not o["tried"]:
+			return o["index"]
+	return -1
+
+
+func reachable_foes() -> Array:
+	return PeopleLibrary.FOES.keys().filter(PeopleLibrary.can_be_reached)
+
+
+## The deduction has to work for every foe, however many more are written.
+func test_people() -> void:
+	print("people")
+	var bad := []
+	var ids := {}
+	var answers := PeopleLibrary.ANSWERS
+	for d in 3:
+		for a in 2:
+			var fits := answers.filter(func(p): return p[d] == a)
+			if fits.size() != 2:
+				bad.append("answer %d to detail %d fits %d" % [a, d, fits.size()])
+	for d in 3:
+		for e in range(d + 1, 3):
+			for a in 2:
+				for b in 2:
+					if answers.filter(func(p): return p[d] == a and p[e] == b).size() != 1:
+						bad.append("details %d and %d don't settle it" % [d, e])
+	for foe in PeopleLibrary.FOES:
+		if not FoeLibrary.FOES.has(foe):
+			bad.append("%s: no such foe" % foe)
+			continue
+		var f: Dictionary = PeopleLibrary.FOES[foe]
+		var people: Array = f["people"]
+		for p in people:
+			for key in ["id", "name", "memory", "home"]:
+				if p.get(key, "") == "":
+					bad.append("%s: no %s" % [foe, key])
+			if ids.has(p["id"]):
+				bad.append("%s: two people called %s" % [foe, p["id"]])
+			ids[p["id"]] = true
+			if not Kingdom.GIFTS.has(p.get("gift", "")):
+				bad.append("%s: no such gift" % p["id"])
+		if not f.has("details"):
+			if people.size() != 1:
+				bad.append("%s: nothing to tell its people apart by" % foe)
+			continue
+		if people.size() != 4 or f["details"].size() != 3:
+			bad.append("%s: not four people and three details" % foe)
+			continue
+		var acts := []
+		for p in people:
+			if p.get("act", "") == "" or p.get("woke", "") == "" or p["act"] in acts:
+				bad.append("%s: %s can't be reached" % [foe, p["id"]])
+			acts.append(p.get("act", ""))
+		var eyes := {}
+		var lines := []
+		for d in f["details"]:
+			eyes[d["eye"]] = true
+			if d["lines"].size() != 2:
+				bad.append("%s: not two answers" % foe)
+			for answer in d["lines"]:
+				if answer.is_empty():
+					bad.append("%s: an answer with no words" % foe)
+				for line in answer:
+					if line == "" or line in lines:
+						bad.append("%s: the same clue twice" % foe)
+					lines.append(line)
+		if eyes.size() != 3 or not eyes.keys().all(func(e): return e in PeopleLibrary.EYES.values()):
+			bad.append("%s: not one detail of each kind" % foe)
+	check(bad.is_empty(), "everybody's details, words and gifts line up %s" % [bad])
+	check(PartyLibrary.MEMBERS.keys().all(func(id): return PeopleLibrary.EYES.has(id)), "every hero has an eye for something")
+	check(not reachable_foes().is_empty(), "%d people behind %d foes" % [ids.size(), PeopleLibrary.FOES.size()])
+
+
+func test_clues() -> void:
+	print("clues")
+	var bad := []
+	var orders := {}
+	for foe in reachable_foes():
+		for who in 4:
+			for s in 6:
+				var c := meet(foe, who, s)
+				var found := [c.clues.size()]
+				for turn in 3:
+					for u in c.party:
+						u.hp = u.max_hp
+					c.end_turn()
+					found.append(c.clues.size())
+				if found != [1, 2, 3, 3]:
+					bad.append("%s: clues came %s" % [foe, found])
+				var lines := c.clues.map(func(clue): return clue["line"])
+				orders[lines] = true
+				if lines.any(func(line): return lines.count(line) > 1):
+					bad.append("%s: the same clue twice" % foe)
+				var left := func(seen: Array) -> Array: return Bot.suspects(foe, seen).map(func(p): return p["id"])
+				if lines.any(func(line): return left.call([line]).size() != 2 or not c.person["id"] in left.call([line])):
+					bad.append("%s: one clue doesn't leave two" % foe)
+				for i in 3:
+					if left.call([lines[i], lines[(i + 1) % 3]]) != [c.person["id"]]:
+						bad.append("%s: two clues don't leave one" % foe)
+	check(bad.is_empty(), "three clues, one a turn: one leaves two people and any two leave the right one %s" % [bad.slice(0, 4)])
+	check(orders.size() > reachable_foes().size() * 8, "in different orders and words")
+	# A hero with the right eyes sees theirs as soon as they play a card.
+	var foe: String = reachable_foes()[0]
+	var quick := 0
+	for s in 20:
+		var c := meet(foe, s % 4, s)
+		var told := []
+		c.happened.connect(func(e): told.append(e))
+		play(c, "strike") # the Striker looks at hands
+		play(c, "strike")
+		var seen := c.clues.filter(func(clue): return clue["by"] == "striker")
+		var hands: Array = PeopleLibrary.FOES[foe]["details"].filter(func(d): return d["eye"] == "hands")[0]["lines"]
+		if seen.size() == 1:
+			quick += 1
+			if not seen[0]["line"] in hands[0] + hands[1] or told.map(func(e): return e["type"]) != ["card", "strike", "clue", "card", "strike"]:
+				bad.append("seen wrongly")
+		elif not c.clues[0]["line"] in hands[0] + hands[1] or told.size() != 4:
+			bad.append("missed")
+	check(bad.is_empty() and quick > 5 and quick < 20, "a hero with an eye for it sees it at once, and only once %s" % [bad])
+	var c := meet(foe, 0)
+	play(c, "echo_hound")
+	c.call_light()
+	check(c.clues.size() == 1, "an Echo and the princess have no eyes")
+	var before := [c.clues.duplicate(), c._unseen.duplicate()]
+	var told := [0]
+	c.happened.connect(func(_e): told[0] += 1)
+	c.log_added.connect(func(_t): told[0] += 1)
+	c.hand = [CardLibrary.make("strike"), CardLibrary.make("bash"), CardLibrary.make("mend")] as Array[CardDef]
+	for i in 3:
+		c.preview_card(i)
+		c.preview_ally(i, "warden")
+	c.preview_turn()
+	check([c.clues, c._unseen] == before and told[0] == 0, "the previews see nothing for themselves, and say nothing")
+	c.enemy.hp = 1
+	var had := c.clues.size()
+	play(c, "strike")
+	check(c.phase == CombatState.Phase.WON and c.clues.size() == had and c.why_cant_reach() != "", "nothing more to see once the fight is over")
+	c = new_combat("scarecrow")
+	c.end_turn()
+	check(c.person.is_empty() and c.clues.is_empty() and c.reach_options().is_empty() and not c.reach(0), "nobody to find out about, nothing to find out")
+	c = new_combat("colossus")
+	check(c.person == PeopleLibrary.people("colossus")[0] if PeopleLibrary.has_past("colossus") else c.person.is_empty(), "a boss is always the same person")
+	check(c.reach_options().is_empty() and c.clues.is_empty() and c.why_cant_reach() != "", "and can't be reached")
+
+
+func test_reaching() -> void:
+	print("reaching")
+	var foe: String = reachable_foes()[0]
+	var c := meet(foe, 2)
+	var told := []
+	c.happened.connect(func(e): told.append(e["type"]))
+	var acts := PeopleLibrary.people(foe).map(func(p): return p["act"])
+	check(c.reach_options().size() == 4 and c.reach_options().all(func(o): return o["act"] in acts and not o["tried"]), "four things to try")
+	var wrong := option(c, false)
+	var hits := c.preview_turn()
+	check(not c.reach(wrong) and c.energy == 19 and c.enemy.strength == 1 and not c.reached, "a wrong one costs 1 Energy and makes the foe stronger")
+	check(c.reach_options()[wrong]["tried"] and c.reach_options().filter(func(o): return o["tried"]).size() == 1, "and is crossed out")
+	check(c.preview_turn() != hits, "which the forecast knows about")
+	check(c.why_cant_reach() != "" and not c.reach(option(c, true)) and c.energy == 19, "only once a turn")
+	c.end_turn()
+	check(not c.reach(wrong) and not c.reach(9) and not c.reach(-1) and c.why_cant_reach() == "", "nothing is spent on one that is crossed out")
+	c.energy = 0
+	check(not c.reach(option(c, true)) and not c.reached, "nor without Energy")
+	c.energy = 2
+	var next: String = c.enemy_pattern[(c.intent_index + 1) % c.enemy_pattern.size()]["name"]
+	check(c.reach(option(c, true)) and c.reached and c.energy == 1 and c.enemy.weakened == 2, "the right one reaches them, and Weakens 2")
+	check(told.count("not_reached") == 1 and told.count("reached") == 1, "and both are told")
+	check(c.current_intent()["acts"].is_empty() and c.threatened_member() == null and c.intent_attack().is_empty(), "their move comes to nothing")
+	check(c.preview_turn()["party"].values().all(func(p): return p["hit"] == 0), "and the forecast says so")
+	var hp := c.party.map(func(u): return u.hp)
+	c.end_turn()
+	check(c.party.map(func(u): return u.hp) == hp, "nobody is hurt")
+	check(c.current_intent()["name"] == next and c.enemy.weakened == 1 and c.phase == CombatState.Phase.PLAYER_TURN, "then the fight goes on with the next move")
+	check(c.why_cant_reach() != "" and not c.reach(option(c, true)), "nobody is reached twice")
+	c.enemy.hp = 1
+	play(c, "strike")
+	check(c.phase == CombatState.Phase.WON and c.reached, "and damage still wins")
+	# Somebody who has fallen sees nothing, and the others can still reach the foe.
+	c = meet(foe, 1)
+	c.get_member("striker").hp = 0
+	var seen := c.clues.size()
+	check(not play(c, "strike") and c.clues.size() == seen and c.reach(option(c, true)), "a hero who is down sees nothing, but the rest can still reach out")
+	# What is promised after reaching somebody is what happens.
+	var broken := []
+	for f in reachable_foes():
+		for s in 8:
+			c = meet(f, s % 4, s, (FoeLibrary.moods(f) + [""])[s % (FoeLibrary.moods(f).size() + 1)])
+			for turn in 6:
+				if turn == s % 3:
+					c.reach(option(c, s % 5 != 0))
+				var said: Dictionary = c.preview_turn()["party"]
+				hp = c.party.map(func(u): return u.hp)
+				c.end_turn()
+				for i in c.party.size():
+					if hp[i] - c.party[i].hp != said[c.party[i].id]["lost"]:
+						broken.append("%s turn %d" % [f, turn])
+	check(broken.is_empty(), "every forecast holds, reached or not %s" % [broken.slice(0, 5)])
+	var ok := true
+	for s in 40:
+		c = meet(foe, s % 4, s)
+		c.energy = 3
+		var saw := Bot.suspects(foe, c.clues.map(func(clue): return clue["line"]))
+		ok = ok and saw.size() == 2 and Bot.sure_act(c) == -1
+		c.end_turn()
+		ok = ok and c.reach_options()[Bot.sure_act(c)]["act"] == c.person["act"]
+	check(ok, "the bot waits until it is sure, and then is right")
+
+
+func test_moods() -> void:
+	print("moods")
+	var plain := meet("scarecrow", 0)
+	var c := meet("scarecrow", 0, 1, "guarded")
+	check(c.mood == "guarded" and c.enemy.block > 0 and c.enemy.hp == plain.enemy.hp, "Guarded starts with Block")
+	c = meet("scarecrow", 0, 1, "brittle")
+	check(c.enemy.hp < plain.enemy.hp and c.enemy.hp == c.enemy.max_hp and c.enemy.strength == 1, "Brittle has less HP and hits harder")
+	c = meet("scarecrow", 0, 1, "weary")
+	check(c.enemy.hp > plain.enemy.hp and c.enemy.hp == c.enemy.max_hp and c.enemy.strength == -1, "Weary has more HP and hits softer")
+	var starts := {}
+	for s in 20:
+		starts[meet("scarecrow", 0, s, "restless").intent_index] = true
+	check(not starts.has(0) and starts.size() == 2, "Restless starts further along")
+	check(FoeLibrary.MOODS.values().all(func(m): return m["name"] != "" and m["text"] != ""), "every mood says what it does")
+	check(FoeLibrary.NO_MOOD.keys().all(func(id): return FoeLibrary.FOES.has(id) and FoeLibrary.NO_MOOD[id].all(func(m): return FoeLibrary.MOODS.has(m))), "and the exceptions are real")
+	var seen := {}
+	var wrong := 0
+	for s in 100:
+		var run := RunState.new_run(s)
+		for act in 3:
+			if act > 0:
+				run.next_act()
+			for col in run.map.size():
+				for room in run.map[col]:
+					var mood: String = room.get("mood", "") if room != null else ""
+					seen[mood] = seen.get(mood, 0) + 1
+					if mood != "" and (not mood in FoeLibrary.moods(room["id"]) or (act == 0 and col == 0)):
+						wrong += 1
+	check(wrong == 0 and seen.size() == FoeLibrary.MOODS.size() + 1, "all turn up, but not in the first fight or on a boss %s" % seen)
+
+
+func _fights(run: RunState) -> Array:
+	var out := []
+	for col in run.map:
+		out.append_array(col.filter(func(room): return room != null and room["type"] in ["fight", "elite", "boss"]))
+	return out
+
+
+func test_who_is_where() -> void:
+	print("who is where")
+	var bad := []
+	var first := {}
+	for s in 60:
+		var run := RunState.new_run(s)
+		for act in 3:
+			if act > 0:
+				run.next_act()
+			var rooms := _fights(run)
+			var met := {}
+			for room in rooms:
+				var people := PeopleLibrary.people(room["id"])
+				if people.is_empty():
+					if room.has("who") or not run.person_in(room).is_empty():
+						bad.append("somebody nobody has written about")
+					continue
+				if run.person_in(room).get("id") != room["who"]:
+					bad.append("%s: %s" % [room["id"], room["who"]])
+				met[room["id"]] = met.get(room["id"], []) + [room["who"]]
+			for foe in met:
+				var different := {}
+				for who in met[foe]:
+					different[who] = true
+				if different.size() < mini(met[foe].size(), PeopleLibrary.people(foe).size()):
+					bad.append("%s: met twice, with others left" % foe)
+			if act == 0:
+				first[run.map[0][0].get("who", "")] = true
+	check(bad.is_empty(), "nobody is met twice while there are others left %s" % [bad.slice(0, 4)])
+	check(first.size() > 2, "and the first is not always the same")
+	check(RunState.new_run(1).person_in({"type": "boss", "id": "queen"}).is_empty(), "the Queen is nobody else")
+	# Those who are away come before those asleep, and they before those awake.
+	Kingdom.path = "user://test_kingdom.save"
+	var foe: String = reachable_foes()[0]
+	var people := PeopleLibrary.people(foe)
+	var kingdom := Kingdom.new()
+	kingdom.welcome(foe, people[0]["id"], true)
+	kingdom.welcome(foe, people[1]["id"], false)
+	kingdom.welcome(foe, people[2]["id"], true)
+	var order_ok := true
+	for s in 30:
+		var run := RunState.new_run(s, kingdom)
+		run.map = [[{"type": "fight", "id": foe, "next": [0]}, null, null], [{"type": "fight", "id": foe, "next": [0]}, null, null], [{"type": "fight", "id": foe, "next": []}, null, null]]
+		run._place_people()
+		order_ok = order_ok and run.map[0][0]["who"] == people[3]["id"] and run.map[1][0]["who"] == people[1]["id"] \
+			and run.map[2][0]["who"] in [people[0]["id"], people[2]["id"]]
+	check(order_ok, "away first, then asleep, then awake")
+	var run := RunState.new_run(3)
+	var room := run.enter(0)
+	var c := run.make_combat(room["id"], 1)
+	check(c.person == run.person_in(room) and not c.person.is_empty() or PeopleLibrary.people(room["id"]).is_empty(), "a fight is with whoever is in the room")
+	_forget_kingdom()
+
+
+func test_queues() -> void:
+	print("queues")
+	var opening := {}
+	var again := 0
+	var repeats := 0
+	for s in 100:
+		var run := RunState.new_run(s)
+		opening[run.map[0][0]["id"]] = true
+		var events := []
+		for act in 3:
+			if act > 0:
+				run.next_act()
+			for col in run.map:
+				for room in col:
+					if room != null and room["type"] == "event":
+						again += int(room["id"] in events)
+						events.append(room["id"])
+			# With enough foes to go round, nobody on the way here can be the same.
+			var fights := FoeLibrary.ids(act, "fight")
+			for c in RunState.COLUMNS - 1:
+				for l in RunState.LANES:
+					if run.map[c][l]["type"] == "fight":
+						var before := run._fights_before(c, l).map(func(r): return r["id"])
+						repeats += int(run.map[c][l]["id"] in before and fights.any(func(id): return not id in before))
+	check(opening.size() == FoeLibrary.ids(0, "fight").size(), "any fight can be the first")
+	check(again == 0, "no encounter turns up twice")
+	check(repeats == 0, "a route repeats a foe only when it has to")
+
+
+func test_rare_luck() -> void:
+	print("rare cards")
+	var run := RunState.new_run(1)
+	var longest := 0
+	var misses := 0
+	var counted := true
+	for i in 400:
+		for c in run.card_choices():
+			misses = 0 if CardLibrary.CARDS[c["id"]].get("rare", false) else misses + 1
+			longest = maxi(longest, misses)
+		counted = counted and run.rare_misses == misses
+	check(counted and longest < 40, "a rare card gets likelier until one turns up (the longest wait was %d)" % longest)
+	run.rare_misses = 9
+	run.card_choices(true)
+	check(run.rare_misses == 9, "a choice of only rares doesn't count")
+	run.rare_misses = 99
+	check(CardLibrary.CARDS[run.card_choices()[0]["id"]].get("rare", false) and run.rare_misses < 3, "and then it starts again")
+
+
+# ---------------------------------------------------------------- Rosemere
+
+func test_gifts() -> void:
+	print("gifts")
+	var bad := []
+	var ids := Kingdom.GIFTS.keys()
+	ids.sort()
+	check(ids == ["bandages", "basket", "copying", "farewell", "keepsake", "lantern", "lesson", "mending", "purse", "rare_page", "signpost", "trade"], "twelve gifts")
+	for a in Kingdom.GIFTS:
+		if Kingdom.GIFTS[a]["name"] == "" or Kingdom.GIFTS[a]["text"] == "":
+			bad.append("%s: says nothing" % a)
+		for b in Kingdom.GIFTS:
+			var run := RunState.new_run(2)
+			Bot.answer(run, run.apply_gift(a))
+			if a != b:
+				Bot.answer(run, run.apply_gift(b))
+			if run.silver < 0 or run.members.any(func(m): return m["hp"] < 1 or m["hp"] > m["max_hp"]) or run.gifts != ([a, b] if a != b else [a]):
+				bad.append("%s with %s" % [a, b])
+			for i in run.deck.size():
+				run.card(i)
+			run.enter(0)
+			Bot.play_fight(run.make_combat(run.current_room()["id"], 1))
+	check(bad.is_empty(), "each works, alone and with any other %s" % [bad])
+	var given := func(id: String) -> RunState:
+		var run := RunState.new_run(2)
+		Bot.answer(run, run.apply_gift(id))
+		return run
+	var hp := func(run: RunState) -> Array: return [run.member("warden")["hp"], run.member("warden")["max_hp"]]
+	var forgotten := func(run: RunState) -> int: return run.deck.filter(func(x): return x["id"] == "forgotten").size()
+	var run: RunState = given.call("basket")
+	check(hp.call(run) == [35, 35] and run.silver == 20, "a basket")
+	run = given.call("purse")
+	check(hp.call(run) == [27, 32] and run.silver == 80, "a purse")
+	run = given.call("mending")
+	check(run.deck.filter(func(x): return x["up"]).size() == 1 and run.silver == 25, "mending")
+	run = given.call("copying")
+	check(run.deck.size() == 13 and run.deck[0] == run.deck[-1] and run.silver == 25, "copying")
+	run.upgrade_card(0)
+	check(not run.deck[-1]["up"], "a copy is a card of its own")
+	run = given.call("farewell")
+	check(run.deck.size() == 11 and hp.call(run) == [31, 31], "a farewell")
+	run = given.call("keepsake")
+	check(run.members.filter(func(m): return m["items"].size() == 2).size() == 1 and hp.call(run) == [29, 29], "a keepsake")
+	run = given.call("rare_page")
+	check(CardLibrary.CARDS[run.deck[-1]["id"]].get("rare", false) and forgotten.call(run) == 1, "a rare page")
+	run = given.call("lesson")
+	check(run.members.filter(func(m): return m["traits"].size() == 1).size() == 1 and forgotten.call(run) == 2, "a lesson")
+	run = RunState.new_run(2)
+	run.upgrade_card(3)
+	var old: Dictionary = run.deck[3]
+	run.apply_gift("trade")
+	var swapped := run.trade_card(3)
+	check(run.deck.size() == 12 and swapped["id"] != old["id"] and swapped["up"] and CardLibrary.CARDS[swapped["id"]]["owner"] == CardLibrary.CARDS[old["id"]]["owner"], "a trade")
+	var counts := func(r: RunState, type: String) -> int:
+		return r.map.map(func(col): return col.filter(func(room): return room != null and room["type"] == type).size()).slice(0, 4).reduce(func(a, b): return a + b)
+	var odd := 0
+	for s in 40:
+		run = RunState.new_run(s)
+		run.apply_gift("signpost")
+		for act in 3:
+			if act > 0:
+				run.next_act()
+			odd += int(counts.call(run, "shop") != 0 or counts.call(run, "event") != 4)
+	var usual := RunState.new_run(2)
+	check(odd == 0 and counts.call(usual, "shop") == 1 and counts.call(usual, "event") == 3, "a signpost: one more encounter and one less pedlar, in every act")
+	run = given.call("lantern")
+	var silver := run.silver
+	run.enter(0)
+	var c := run.make_combat(run.current_room()["id"], 1)
+	c.start()
+	var earned := run.finish_fight(c, "fight")
+	check(earned >= 13 and earned <= 21 and run.silver == silver + earned, "a lantern burns oil")
+	c = meet(reachable_foes()[0], 0, 1, "", true)
+	check(c.clues.size() == 2, "and shows a second clue at once")
+	c.end_turn()
+	c.end_turn()
+	check(c.clues.size() == 3, "and still only three")
+	run = given.call("bandages")
+	c = run.make_combat("hound", 1)
+	c.start()
+	c.get_member("striker").hp = 0
+	run.finish_fight(c, "fight")
+	check(run.member("striker")["max_hp"] == 22 and run.member("striker")["hp"] == 14, "bandages")
+	run = RunState.new_run(2)
+	check(run.apply_gift("a pony").is_empty() and run.gifts.is_empty(), "a gift nobody has heard of does nothing")
+	var r := Bot.play_run(5, false, true, "mixed", ["lantern", "signpost"])
+	check(r["reached"] <= r["reachable"] and r["reachable"] <= r["fights"], "a campaign with gifts runs")
+
+
+func _forget_kingdom() -> void:
+	for file in [Kingdom.path, Kingdom.path + ".tmp"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	Kingdom.path = "user://kingdom.save"
+
+
+func test_kingdom() -> void:
+	print("Rosemere")
+	Kingdom.path = "user://test_kingdom.save"
+	var foe: String = reachable_foes()[0]
+	var people := PeopleLibrary.people(foe)
+	var ids := people.map(func(p): return p["id"])
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 1
+	var k := Kingdom.load_kingdom()
+	check(k.home_count() == 0 and k.state(ids[0]) == "away" and k.total() == PeopleLibrary.everybody().size(), "empty to begin with")
+	check(k.at_the_gate(dice).is_empty() and k.echo_offer(dice) == "", "with nobody at the gate")
+	var run := RunState.new_run(1, k)
+	run.release_spirit(foe, ids[0], false)
+	check(k.state(ids[0]) == "asleep" and Kingdom.load_kingdom().state(ids[0]) == "asleep", "somebody set free is home, asleep, and saved at that moment")
+	run.release_spirit(foe, ids[0], true)
+	run.release_spirit(foe, ids[1], true)
+	check(k.state(ids[0]) == "awake" and k.state(ids[1]) == "awake" and k.home_count() == 2 and k.awake_count() == 2, "somebody reached wakes up")
+	check(k.news.size() == 2 and k.news.all(func(n): return n["awake"] and n["foe"] == foe and n["person"]["name"] != ""), "each is news once")
+	check(not k.welcome(foe, ids[0], false) and k.state(ids[0]) == "awake", "nobody goes back to sleep")
+	check(not k.welcome(foe, "nobody", true) and not k.welcome("nowhere", ids[2], true) and k.home_count() == 2, "strangers are not counted")
+	run.release_spirit()
+	run.release_spirit("queen")
+	check(k.home_count() == 2 and run.released == 5, "nor is a spirit without a name")
+	run.bind_spirit(foe, "echo_straw_storm")
+	run.bind_spirit(foe, "echo_straw_storm")
+	k.remember_echo("strike")
+	check(k.echoes == ["echo_straw_storm"] and k.state(ids[2]) == "away" and k.echo_offer(dice) == "echo_straw_storm", "a bound Echo is remembered, and nobody comes home")
+	for one in PeopleLibrary.FOES:
+		if not PeopleLibrary.can_be_reached(one):
+			run.release_spirit(one)
+			check(k.state(PeopleLibrary.people(one)[0]["id"]) == "awake", "%s can't be reached, so being set free is enough" % one)
+	k.end_campaign("dawn")
+	k.end_campaign("defeat")
+	var back := Kingdom.load_kingdom()
+	check(back._home == k._home and back.echoes == k.echoes and back.news == k.news and back.endings == {"dawn": 1, "defeat": 1}, "all of it comes back")
+	RunState.new_run(1, back)
+	check(back.news.is_empty() and Kingdom.load_kingdom().news.is_empty() and back.home_count() == k.home_count(), "a new campaign starts with no news")
+	for p in PeopleLibrary.everybody():
+		k.welcome(p["foe"], p["person"]["id"], true)
+	check(k.awake_count() == k.total(), "everybody can come home")
+	var gate_ok := true
+	var faces := {}
+	var kinds := {}
+	for p in PeopleLibrary.everybody():
+		kinds[p["person"]["gift"]] = true
+	for i in 40:
+		var gate := k.at_the_gate(dice)
+		var gifts := gate.map(func(p): return p["person"]["gift"])
+		gate_ok = gate_ok and gate.size() == mini(5, kinds.size()) and gifts.all(func(g): return gifts.count(g) == 1)
+		faces[gate[0]["person"]["id"]] = true
+	check(gate_ok and faces.size() > 1, "up to five at the gate, not always the same, no gift twice")
+	# Whatever is wrong with the file, the game goes on.
+	var broken := 0
+	var whole := FileAccess.get_file_as_bytes(Kingdom.path)
+	for bytes in [PackedByteArray(), PackedByteArray([1, 2]), "not a save at all".to_utf8_buffer(), whole.slice(0, whole.size() / 2), var_to_bytes("words")]:
+		var f := FileAccess.open(Kingdom.path, FileAccess.WRITE)
+		f.store_buffer(bytes)
+		f.close()
+		broken += int(Kingdom.load_kingdom().home_count() == 0)
+	check(broken == 5, "a damaged save gives an empty kingdom")
+	for data in [{"version": 2}, {"version": "1"}, {"version": 1, "home": 3, "echoes": "x", "endings": [], "news": {}}]:
+		var f := FileAccess.open(Kingdom.path, FileAccess.WRITE)
+		f.store_var(data)
+		f.close()
+		broken += int(Kingdom.load_kingdom().home_count() == 0)
+	check(broken == 8, "so does one that makes no sense")
+	var f := FileAccess.open(Kingdom.path, FileAccess.WRITE)
+	f.store_var({"version": 1, "home": {ids[0]: true, "a stranger": true, 4: true, ids[1]: "yes"}, "echoes": ["echo_hound", "echo_nothing", 7, "strike"],
+		"endings": {"dawn": 2, 3: 3}, "news": [{"person": "a stranger", "awake": true}, 5, {"person": ids[0], "awake": true}]})
+	f.close()
+	back = Kingdom.load_kingdom()
+	check(back.home_count() == 1 and back.echoes == ["echo_hound"] and back.news.size() == 1 and back.endings == {"dawn": 2}, "and whatever isn't known is left out")
+	_forget_kingdom()
+	check(not FileAccess.file_exists("user://test_kingdom.save"), "the test cleans up after itself")
+
+
 func test_save() -> void:
 	print("save")
 	var backup := RunState.load_run()
 	var run := RunState.new_run(5)
 	run.enter(1)
 	run.silver = 77
+	run.rare_misses = 4
+	run.apply_gift("lantern")
 	run.bind_spirit("hound")
 	run.save()
 	var back := RunState.load_run()
+	check(back.rng.seed == run.rng.seed and back.rng.state == run.rng.state and back.card_choices() == run.card_choices(), "and what chance has in store")
 	check(back != null and back.silver == 77 and back.deck == run.deck and back.map == run.map and back.column == 0, "saves and loads a run")
+	check(back.gifts == ["lantern"] and "lantern" in back.rules, "gifts and all")
 	# A save from before heroes and items still opens.
 	var old := {"version": 1, "act": 1, "members": [{"id": "warden", "hp": 9, "max_hp": 32, "traits": []}]}
 	for key in ["map", "column", "lane", "deck", "silver", "released", "bound", "queen_hp", "removals", "seen_events"]:
 		old[key] = run.get(key)
+	old["map"] = run.map.duplicate(true)
+	for col in old["map"]:
+		for room in col:
+			if room != null:
+				room.erase("who")
+				room.erase("mood")
 	FileAccess.open(RunState.SAVE_PATH, FileAccess.WRITE).store_var(old)
 	back = RunState.load_run()
 	check(back.members[0]["items"] == ["blanket"] and back.camp.is_empty() and back.meetings.size() == 3, "older saves still open")
+	check(back.gifts.is_empty() and back.rare_misses == 0 and _fights(back).all(func(room): return room.has("who") or PeopleLibrary.people(room["id"]).is_empty()), "and its foes get their names back")
 	RunState.delete_save()
 	check(RunState.load_run() == null, "save can be deleted")
 	if backup != null:
@@ -715,10 +1289,14 @@ func balance_sim(parts: Array) -> void:
 		var fights := 0
 		var finals := 0
 		var deaths := {}
+		var reachable := 0
+		var reached := 0
 		for s in SIM_RUNS:
 			var r: Dictionary = Bot.play_run(1000 + s, bind_all, keep_odile)
 			turns += r["turns"]
 			fights += r["fights"]
+			reachable += r["reachable"]
+			reached += r["reached"]
 			finals += int(r["foe"] == "odile")
 			if r["won"]:
 				wins += 1
@@ -728,4 +1306,5 @@ func balance_sim(parts: Array) -> void:
 			"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
 			100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
 			float(fights) / SIM_RUNS, float(turns) / fights])
+		print("  reached %d of the %d foes that could be (%d%%)" % [reached, reachable, 100 * reached / maxi(reachable, 1)])
 		print("  lost to: ", deaths)

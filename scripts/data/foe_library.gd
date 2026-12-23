@@ -143,6 +143,25 @@ const FOES := {
 		]},
 }
 
+## How some foes are feeling when the fight starts. "text" is what the player reads. "block" and "hp" are shares
+## of the foe's max HP, "strength" is added, and "ahead" starts it at a random later move of its pattern.
+const MOODS := {
+	"guarded": {"name": "Guarded", "text": "Starts the fight with Block.", "block": 0.1},
+	"brittle": {"name": "Brittle", "text": "Has less HP, but hits 1 harder.", "hp": 0.85, "strength": 1},
+	"weary": {"name": "Weary", "text": "Has more HP, but hits 1 softer.", "hp": 1.15, "strength": -1},
+	"restless": {"name": "Restless", "text": "Starts further along its pattern.", "ahead": true},
+}
+## Moods that would spoil a foe. The Headsman could open with Verdict, and the book hits everybody hard enough
+## without starting on it.
+const NO_MOOD := {"executioner": ["restless"], "chained_tome": ["restless"]}
+
+
+## The moods this foe can be in. None for bosses.
+static func moods(id: String) -> Array:
+	if not FOES[id]["tier"] in ["fight", "elite"]:
+		return []
+	return MOODS.keys().filter(func(m): return not m in NO_MOOD.get(id, []))
+
 
 static func get_foe(id: String) -> Dictionary:
 	var f: Dictionary = FOES[id].duplicate(true)

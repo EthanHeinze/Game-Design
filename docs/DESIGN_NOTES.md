@@ -118,8 +118,9 @@ fight to fight, so nobody can learn the answer by heart. All of it is in `script
 ## Rosemere, between campaigns
 
 `scripts/run/kingdom.gd`, with a save of its own. Everyone released goes home for good, even if the campaign
-is lost. Those who were reached are awake, and the rest sleep until a later campaign reaches them. Each is a
-lantern on the terrace, which goes from night to sunset to dawn as they wake. Fights choose people who aren't
+is lost. Those who were reached are awake, and the rest sleep until a later campaign reaches them. Each has
+a hook on the terrace: empty while they are away, a bed with a light asleep in it, then a painting of them awake.
+The sky goes from night to sunset to dawn as they wake. Fights choose people who aren't
 home yet first. Bound spirits don't come home, but Rosemere remembers their Echo.
 
 At the gate, up to five awake neighbours each offer a gift and you take two at most. More people means more
@@ -222,4 +223,3 @@ should do better. Treat this as "not broken", not as tuned.
 
 - Fights with more than one enemy
 - Music
-- Paintings of the people once they are awake

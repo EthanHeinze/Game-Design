@@ -59,20 +59,21 @@ func _gift(person: Dictionary) -> Button:
 	Motion.liven(b, "card_select", 1.02)
 	b.pressed.connect(_toggle.bind(person["gift"]))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var row := Kit.hbox(10)
-	row.position = Vector2(14, 13)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	var lantern := Kit.picture("items/grave_lantern", 62)
-	lantern.custom_minimum_size.x = 38
-	lantern.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(lantern)
-	var v := Kit.vbox(2)
+	var v := Kit.vbox(6)
+	v.position = Vector2(16, 14)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(v)
-	v.add_child(Kit.label(person["name"], 17, Kit.DIM))
-	v.add_child(Kit.label(gift["name"], 21, Kit.GOLD))
-	v.add_child(Kit.prose(gift["text"], 17, 218))
+	b.add_child(v)
+	var top := Kit.hbox(12)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top)
+	top.add_child(Painting.new().setup("faces/" + person["id"], 66, 4.0))
+	var names := Kit.vbox(0)
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(names)
+	names.add_child(Kit.label(person["name"], 17, Kit.DIM))
+	names.add_child(Kit.label(gift["name"], 21, Kit.GOLD))
+	v.add_child(Kit.prose(gift["text"], 17, 264))
 	_add_star(b, Vector2(296 - 40, -12))
 	_cards[person["gift"]] = b
 	return b

@@ -183,7 +183,7 @@ func town() -> void:
 		main.kingdom = kingdom(at[0], at[1])
 		main._rosemere_screen()
 		await shot(at[2])
-	main._host.get_child(0)._lanterns["tom"].pressed.emit()
+	main._host.get_child(0)._pictures["tom"].pressed.emit()
 	await shot("44_rosemere_slip")
 	main.kingdom = kingdom(12, 9)
 	main.kingdom.begin_campaign()

@@ -192,7 +192,7 @@ func _fight(room: Dictionary) -> bool:
 	if choice == "release":
 		run.release_spirit(room["id"], person.get("id", ""), combat.reached)
 		var wakes := combat.reached or _wakes_anyway(room["id"], person)
-		await _card_reward((Story.REWARD_WOKE if wakes else Story.REWARD_HOME).format({"who": person.get("name", "")}), run.card_choices())
+		await _card_reward((Story.REWARD_WOKE if wakes else Story.REWARD_HOME).format({"who": person.get("name", "")}), run.card_choices(), person.get("id", "") if wakes else "")
 	else:
 		run.bind_spirit(room["id"], choice)
 	if room["type"] != "fight":
@@ -461,7 +461,7 @@ func _homecoming() -> bool:
 		town.buttons.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		town.create_tween().tween_callback(func(): town.buttons.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED).set_delay(0.35))
 	if not kingdom.news.is_empty():
-		town.buttons.add_child(Kit.button("Light them all", town.hurry, 180))
+		town.buttons.add_child(Kit.button("Show them all", town.hurry, 180))
 	town.tell()
 	return await chosen
 
@@ -698,8 +698,11 @@ func _spirit_screen(foe_id: String, earned: int, person := {}, reached := false)
 	return await chosen
 
 
-func _card_reward(text: String, choices: Array) -> void:
+## `awake` is whoever has just woken up at home, or "".
+func _card_reward(text: String, choices: Array, awake := "") -> void:
 	var content := _frame()
+	if awake != "":
+		content.add_child(Painting.new().setup(awake, 112))
 	content.add_child(Kit.painted(text, 26))
 	var row := Kit.hbox(26, true)
 	content.add_child(row)

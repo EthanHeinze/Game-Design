@@ -436,7 +436,7 @@ func test_told_events() -> void:
 	check(hits[0]["target"] == victim.id and hits[0]["lost"] == 1 and hits[0]["blocked"] == 3, "overkill isn't counted as blocked")
 
 
-## Every fighter needs a jointed figure and an attack style, and every card and effect a picture.
+## Every fighter needs a jointed figure and an attack style, and every card, neighbour and effect a picture.
 func test_art() -> void:
 	print("art")
 	var ids := PartyLibrary.MEMBERS.keys() + FoeLibrary.FOES.keys() + ["princess"]
@@ -444,6 +444,10 @@ func test_art() -> void:
 	for id in CardLibrary.CARDS:
 		if not ResourceLoader.exists("res://assets/cards/%s.webp" % id):
 			bad.append("%s: no picture for the card" % id)
+	for id in PeopleLibrary.everybody().map(func(p): return p["person"]["id"]) + ["asleep", "away"]:
+		for path in [id, "faces/" + id]:
+			if not ResourceLoader.exists("res://assets/people/%s.webp" % path):
+				bad.append("%s: no picture at home" % path)
 	for id in ids:
 		if not ResourceLoader.exists("res://assets/rigs/%s.png" % id):
 			bad.append("%s: not painted" % id)

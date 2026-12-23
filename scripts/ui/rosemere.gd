@@ -1,8 +1,8 @@
 class_name Rosemere
 extends Control
 ## The terrace at home, between campaigns. Everybody who was Hollowed has a hook on the strings across it:
-## empty while they are away, a dim lantern while they are asleep, and a bright one with their name once they
-## are awake. Clicking on one says who it is. After a campaign, whoever came home lights up one at a time.
+## empty while they are away, a dim picture of a bed while they are asleep, and a bright one of them once they
+## are awake. Clicking on one says who it is. After a campaign, whoever came home is hung up one at a time.
 
 ## Everybody who came home has been shown.
 signal told
@@ -10,7 +10,7 @@ signal told
 ## How much of the kingdom has to be awake for sunset, and then for morning.
 const DUSK := 0.3
 const DAWN := 0.85
-## Where the strings are, and how many lanterns one can hold before there has to be another.
+## Where the strings are, and how many pictures one can hold before there has to be another.
 const TOP := 20.0
 const BOTTOM := 452.0
 const EDGE := 62.0
@@ -18,16 +18,19 @@ const TO_A_STRING := 12.0
 const SAG := 26.0
 const TALLEST := 92.0
 const SLIP_WIDE := 760
-## How long each new light has to itself.
+## The picture in the slip, and the space it takes from the words.
+const SLIP_PICTURE := 136.0
+const BESIDE := 238
+## How long each new picture has to itself.
 const BEAT := {"awake": 3.0, "asleep": 1.9}
 
 ## To the right of the slip, for whoever opens this screen to fill.
 var buttons: VBoxContainer
 
 var _kingdom: Kingdom
-## What each lantern is showing, by person. Behind the kingdom while the news is told.
+## What each hook is showing, by person. Behind the kingdom while the news is told.
 var _shown := {}
-var _lanterns := {}
+var _pictures := {}
 var _news: Array = []
 var _next := 0
 var _waiting: Tween
@@ -69,7 +72,7 @@ func light_now() -> String:
 	return light(_shown.values().count("awake"), _shown.size())
 
 
-# ---------------------------------------------------------------- lanterns
+# ---------------------------------------------------------------- pictures
 
 func _hang(everybody: Array) -> void:
 	# Each has a place of their own, always the same. It gives nothing away about who is missing.
@@ -85,16 +88,16 @@ func _hang(everybody: Array) -> void:
 			line.append(_on_string(i / 48.0, y))
 		_strings.append(line)
 		var slot := (1280.0 - 2 * EDGE) / maxi(many, 1)
-		var tall := minf(minf(TALLEST, pitch - SAG - 22.0), slot * 1.3)
+		var tall := minf(minf(TALLEST, pitch - SAG - 34.0), slot * 0.84)
 		for i in many:
 			var p: Dictionary = everybody[at]["person"]
 			at += 1
 			var spot := _on_string((EDGE + slot * (i + 0.5)) / 1280.0, y)
-			var l := RosemereLantern.new().setup(short_name(p), _shown[p["id"]], tall, minf(slot, 120.0))
+			var l := RosemerePicture.new().setup(p["id"], short_name(p), _shown[p["id"]], tall, minf(slot, 120.0))
 			l.position = spot - Vector2(l.size.x / 2, 0)
 			l.pressed.connect(_on_picked.bind(p))
 			add_child(l)
-			_lanterns[p["id"]] = l
+			_pictures[p["id"]] = l
 
 
 func _on_string(t: float, y: float) -> Vector2:
@@ -152,31 +155,42 @@ func _show_count() -> void:
 	_count.text = "%d home, %d awake" % [states.size() - states.count("away"), states.count("awake")]
 
 
-func say(title: String, lines: Array) -> void:
+## `picture` is somebody's id, "asleep" or "away", or "" for words alone.
+func say(title: String, lines: Array, picture := "") -> void:
 	Kit.clear(_slip)
+	var column := _slip
+	var wide := SLIP_WIDE
+	if picture != "":
+		var row := Kit.hbox(18)
+		_slip.add_child(row)
+		row.add_child(Painting.new().setup(picture, SLIP_PICTURE))
+		column = Kit.vbox(3)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(column)
+		wide -= BESIDE
 	if title != "":
-		_slip.add_child(Kit.title(title, 25, true))
+		column.add_child(Kit.title(title, 25, true))
 	for i in lines.size():
-		var words := Kit.prose(lines[i], 18, SLIP_WIDE, Kit.TEXT if i == 0 else Kit.DIM, title == "")
-		_slip.add_child(words)
+		var words := Kit.prose(lines[i], 18, wide, Kit.TEXT if i == 0 else Kit.DIM, title == "")
+		column.add_child(words)
 	Motion.enter(_slip, 0.0, Vector2(0, 8))
 
 
-## Whose lantern this is.
+## Whose hook this is.
 func _on_picked(person: Dictionary) -> void:
 	hurry()
-	for id in _lanterns:
-		_lanterns[id].choose(id == person["id"])
+	for id in _pictures:
+		_pictures[id].choose(id == person["id"])
 	var who := {"who": person["name"], "short": short_name(person)}
 	match _shown[person["id"]]:
-		"awake": say(person["name"], [person["home"], person["memory"]])
-		"asleep": say(person["name"], [Story.ROSEMERE_ASLEEP.format(who)])
-		_: say(Story.ROSEMERE_HOOK_NAME, [Story.ROSEMERE_HOOK])
+		"awake": say(person["name"], [person["home"], person["memory"]], person["id"])
+		"asleep": say(person["name"], [Story.ROSEMERE_ASLEEP.format(who)], "asleep")
+		_: say(Story.ROSEMERE_HOOK_NAME, [Story.ROSEMERE_HOOK], "away")
 
 
 # ---------------------------------------------------------------- news
 
-## Lights everybody in the news, one after another, and then emits `told`.
+## Hangs up everybody in the news, one after another, and then emits `told`.
 func tell() -> void:
 	if _news.is_empty():
 		say("", [Story.ROSEMERE_NO_NEWS])
@@ -193,32 +207,32 @@ func _tell_next() -> void:
 		return
 	var n: Dictionary = _news[_next]
 	var state := "awake" if n["awake"] else "asleep"
-	_light_up(n, state)
+	_hang_up(n, state)
 	Sfx.play("release" if n["awake"] else "fx_sparkle")
 	var who := {"who": n["person"]["name"]}
 	if n["awake"]:
-		say(Story.ROSEMERE_WOKE.format(who), [n["person"]["home"]])
+		say(Story.ROSEMERE_WOKE.format(who), [n["person"]["home"]], n["person"]["id"])
 	else:
-		say(Story.ROSEMERE_CAME.format(who), [Story.ROSEMERE_CAME_TEXT])
+		say(Story.ROSEMERE_CAME.format(who), [Story.ROSEMERE_CAME_TEXT], "asleep")
 	_next += 1
 	_waiting = create_tween()
 	_waiting.tween_interval(BEAT[state])
 	_waiting.tween_callback(_tell_next)
 
 
-func _light_up(n: Dictionary, state: String) -> void:
+func _hang_up(n: Dictionary, state: String) -> void:
 	_shown[n["person"]["id"]] = state
-	_lanterns[n["person"]["id"]].show_state(state)
+	_pictures[n["person"]["id"]].show_state(state)
 	_show_count()
 
 
-## Lights everybody who is left at once.
+## Hangs up everybody who is left at once.
 func hurry() -> void:
 	if _waiting == null:
 		return
 	_waiting.kill()
 	while _next < _news.size():
-		_light_up(_news[_next], "awake" if _news[_next]["awake"] else "asleep")
+		_hang_up(_news[_next], "awake" if _news[_next]["awake"] else "asleep")
 		_next += 1
 	_finish()
 

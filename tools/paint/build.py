@@ -29,6 +29,7 @@ def character(name):
 def jobs():
     import card_art
     import fx
+    import people_art
     import pictures
     import scenes
     import things
@@ -40,6 +41,7 @@ def jobs():
         "things": [(things.build, "")],
         "ui": [(ui.build, "")],
         "cards": [(card_art.build, str(n)) for n in card_art.SHEETS],
+        "people": [(people_art.build, str(n)) for n in people_art.SHEETS],
     }
     return sets
 

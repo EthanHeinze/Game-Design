@@ -1,13 +1,21 @@
 class_name CardView
 extends Control
-## One card: pixel frame (drawn at 2x), owner art, cost gem, text.
+## One card: its own painting behind a paper frame, with its cost, icon and rules.
 ## Lifts on hover or when selected; dims when it can't be picked.
 
+## Room for the rules, in pixels.
+const RULES_TALL := 74
+## And for the name, across.
+const TITLE_WIDE := 122.0
+
 signal picked
+## The pointer has come over it, or gone.
+signal pointed(on: bool)
 
 const SIZE := Vector2(76, 104) * 2
 const LIFT := 14.0
-const INK := Color(0.16, 0.10, 0.20)
+const CHOSEN_Z := 22 # above the shade that falls while an ally is being chosen
+const INK := Kit.INK
 
 var _body: Control
 var _enabled := true
@@ -15,6 +23,10 @@ var _selected := false
 var _hovered := false
 var _relay := false
 var _tag: Label
+var _rules: RichTextLabel
+var _plain := ""
+## All the damage the card would do, on a wax seal.
+var _seal: PanelContainer
 var _moving: Tween
 var _bobbing: Tween
 
@@ -31,27 +43,19 @@ func setup(card: CardDef, reason := "", relay_ready := false, selected := false)
 	_body.position = Vector2(0, 0.0 if selected else LIFT)
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
+	_add_picture("cards/%s.webp" % card.id, Vector2(10, 9), Vector2(132, 78))
 	_add_picture("ui/card_%s" % card.owner_id, Vector2.ZERO, SIZE)
-
-	# Echoes show the foe they came from, lessons show who taught them, and the rest show the owner.
-	var portrait := card.owner_id
-	if card.owner_id == "echo":
-		portrait = card.id.trim_prefix("echo_")
-	elif card.owner_id == "lesson":
-		portrait = CardLibrary.CARDS[card.id]["owner"]
-	if card.owner_id == "curse":
-		_add_picture("icons/skull", Vector2(48, 21), Vector2(56, 56))
-	else:
-		_add_picture("sprites/%s" % portrait, Vector2(28, 17), Vector2(64, 64))
-		_add_picture("icons/%s" % card.icon(), Vector2(97, 40), Vector2(42, 42))
+	if card.owner_id != "curse":
+		_add_picture("icons/%s" % card.icon(), Vector2(104, 50), Vector2(32, 32))
 
 	if card.owner_id != "curse":
-		_add_picture("ui/cost_gem", Vector2(-4, -4), Vector2(38, 38))
-		_add_text(str(card.cost), 32, INK, Rect2(-4, -5, 38, 38))
-	_add_text(card.name, 19, Color(0.12, 0.42, 0.24) if card.upgraded else INK, Rect2(6, 87, SIZE.x - 12, 20))
+		_add_picture("icons/coin", Vector2(-7, -7), Vector2(42, 42))
+		_add_text(str(card.cost), 24, INK, Rect2(-6, -7, 38, 38))
+	var title := _add_text(card.name, 16, Color(0.10, 0.38, 0.18) if card.upgraded else INK, Rect2(6, 89, SIZE.x - 12, 20))
+	title.ready.connect(_fit_title.bind(title))
 	_add_rules(card.text)
 
-	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 24, SIZE.x - 16, 14))
+	_tag = _add_text("", 12, INK, Rect2(8, SIZE.y - 30, SIZE.x - 16, 14))
 	_set_state(card, reason, relay_ready, selected)
 	_body.modulate = _shade()
 	mouse_entered.connect(_on_hover.bind(true))
@@ -75,7 +79,7 @@ func _set_state(card: CardDef, reason: String, relay_ready: bool, selected: bool
 	_relay = relay_ready and card.has_relay()
 	tooltip_text = "\n".join(PackedStringArray([reason, card.glossary()])).strip_edges()
 	_tag.text = "RELAY READY" if _relay else PartyLibrary.member_name(card.owner_id).to_upper() + ("  RARE" if card.rare else "")
-	_tag.add_theme_font_size_override("font_size", 14 if _relay else 12)
+	_tag.add_theme_font_size_override("font_size", 13 if _relay else 11)
 	_tag.add_theme_color_override("font_color", Color(0.72, 0.20, 0.10) if _relay else Color(0.45, 0.38, 0.33))
 	if _bobbing != null:
 		_bobbing.kill()
@@ -88,7 +92,7 @@ func _set_state(card: CardDef, reason: String, relay_ready: bool, selected: bool
 
 
 func _shade() -> Color:
-	return Color.WHITE if _enabled else Color(0.5, 0.48, 0.58)
+	return Color.WHITE if _enabled else Color(0.66, 0.62, 0.66)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -103,6 +107,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _on_hover(on: bool) -> void:
+	pointed.emit(on)
 	_hovered = on and not Sfx.on_touch() # a finger leaves its last position behind, on whichever card slides there
 	if not _enabled or _selected:
 		return
@@ -115,7 +120,7 @@ func _on_hover(on: bool) -> void:
 ## Eases to where the card should sit: up if hovered or selected, down otherwise.
 func _rest() -> void:
 	var up := _selected or (_hovered and _enabled)
-	z_index = 1 if up else 0
+	z_index = CHOSEN_Z if _selected else 1 if up else 0
 	if _moving != null:
 		_moving.kill()
 	if _bobbing != null:
@@ -129,8 +134,18 @@ func _bounce(from: float) -> void:
 	create_tween().tween_property(_body, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Makes a long name smaller, so it stays on the paper.
+func _fit_title(title: Label) -> void:
+	var font := title.get_theme_font("font")
+	var size_now := title.get_theme_font_size("font_size")
+	while size_now > 12 and font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now).x > TITLE_WIDE:
+		size_now -= 1
+	title.add_theme_font_size_override("font_size", size_now)
+
+
 func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:
-	var t := Kit.picture(path, 1)
+	var t := Kit.picture(path, sz.y)
+	t.custom_minimum_size = Vector2.ZERO
 	t.position = pos
 	t.size = sz
 	_body.add_child(t)
@@ -139,17 +154,78 @@ func _add_picture(path: String, pos: Vector2, sz: Vector2) -> void:
 ## Rules text, with its numbers larger and in red so they read at a glance.
 func _add_rules(text: String) -> void:
 	var r := RichTextLabel.new()
+	_rules = r
 	r.bbcode_enabled = true
 	r.scroll_active = false
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r.add_theme_font_size_override("normal_font_size", 19)
+	r.add_theme_font_size_override("normal_font_size", 15)
 	r.add_theme_color_override("default_color", INK.lightened(0.1))
-	r.add_theme_constant_override("line_separation", -5)
-	r.position = Vector2(9, 106)
-	r.size = Vector2(SIZE.x - 18, 84)
-	var numbers := RegEx.create_from_string("[+x]?\\d+")
-	r.text = "[center]%s[/center]" % numbers.sub(text, "[font_size=25][color=#a3172b]$0[/color][/font_size]", true)
+	r.add_theme_constant_override("line_separation", -4)
+	r.position = Vector2(15, 108)
+	r.size = Vector2(SIZE.x - 30, 80)
 	_body.add_child(r)
+	_write_rules(text)
+	ready.connect(_fit_rules)
+
+
+func _write_rules(text: String) -> void:
+	_plain = text
+	if is_inside_tree():
+		_fit_rules()
+
+
+## Writes the rules as large as they will go without running into the owner's name below.
+func _fit_rules() -> void:
+	# A number stays on the same line as the word before it.
+	var text := RegEx.create_from_string(" (?=[(]?[+x↑↓]?\\d)").sub(_plain, "\u00a0", true)
+	for smaller in 4:
+		_rules.add_theme_font_size_override("normal_font_size", 15 - smaller)
+		var number := 20 - 2 * smaller
+		var t := RegEx.create_from_string("(^|[^↑↓\\d])([+x]?\\d+)").sub(text, "$1[font_size=%d][color=#a3172b]$2[/color][/font_size]" % number, true)
+		# Numbers that something in the fight has raised are green, and lowered ones are violet.
+		t = RegEx.create_from_string("↑(\\d+)").sub(t, "[font_size=%d][color=#14752f]$1[/color][/font_size]" % (number + 2), true)
+		t = RegEx.create_from_string("↓(\\d+)").sub(t, "[font_size=%d][color=#6a4c9c]$1[/color][/font_size]" % number, true)
+		_rules.text = "[center]%s[/center]" % t
+		if _rules.get_content_height() <= RULES_TALL:
+			break
+
+
+## Shows what the card would do in the fight as it stands. `now` comes from CombatState.preview_card().
+func show_damage(card: CardDef, now: Dictionary) -> void:
+	_write_rules(CardDef.describe(card.effects, PartyLibrary.member_name(card.owner_id), card.fades, now["hits"]) if card.owner_id != "curse" else card.text)
+	var total: int = now["total"]
+	if total == 0:
+		if _seal != null:
+			_seal.visible = false
+		return
+	if _seal == null:
+		_seal = PanelContainer.new()
+		_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var row := Kit.hbox(1, true)
+		_seal.add_child(row)
+		row.add_child(Kit.picture("icons/sword", 24))
+		row.add_child(Kit.outlined(Kit.label("", 25, Color.WHITE), 7))
+		_body.add_child(_seal)
+	_seal.visible = true
+	var words: Label = _seal.get_child(0).get_child(1)
+	var before := words.text
+	words.text = str(total)
+	var wax := StyleBoxFlat.new()
+	wax.bg_color = Color(0.93, 0.62, 0.12) if now["kills"] else Color(0.74, 0.18, 0.17)
+	wax.border_color = Color(1.0, 0.95, 0.80)
+	wax.set_border_width_all(2)
+	wax.set_corner_radius_all(15)
+	wax.content_margin_left = 5
+	wax.content_margin_right = 8
+	wax.shadow_color = Color(0.1, 0.05, 0.1, 0.35)
+	wax.shadow_size = 3
+	_seal.add_theme_stylebox_override("panel", wax)
+	_seal.reset_size()
+	_seal.position = Vector2(-8, 46) # on the left, where the next card in the hand never covers it
+	if before != "" and before != words.text:
+		Motion.pop(_seal, 1.25)
+	if now["kills"]:
+		tooltip_text = "This would finish the fight.\n" + tooltip_text
 
 
 func _add_text(text: String, font_size: int, color: Color, rect: Rect2, wrap := false) -> Label:

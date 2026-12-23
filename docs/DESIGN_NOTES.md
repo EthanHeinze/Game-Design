@@ -6,36 +6,83 @@ Everything marked **GUESS** was picked to get something playable. It's here to b
 
 ## Why we are fighting
 
-This is what the player is told at the start. Queen Ysolde lost her daughter and asked for a spell to take the grief away. The spell feeds on
-memory and never stopped: the whole kingdom of Vael is being hollowed out, people left walking
-around with nobody inside. Three people still remember enough to walk to the throne, and each has
-a stake in it:
+The chain of causes, in order. Nothing in the game may contradict it:
 
-- **Bram, the Warden**, was guarding the princess the day she died.
-- **Kestrel, the Striker**, has a brother, Wren, who has already been hollowed.
-- **Odile, the Mender**, wrote the spell, and says she can unwrite it.
+1. Princess Marigold falls ill, and none of the healers can make her well.
+2. One of them casts a great spell to save her. It goes wrong: in the morning her bed is empty.
+3. The Queen is told that her daughter is dead, and loses all hope.
+4. The ruler and the kingdom share one heart, so her grief spreads to everybody.
+5. People work so that they won't have to feel it, until they forget who they are. They are the Hollowed.
+6. But the spell half worked. Marigold is alive, as a light with no memory, and nobody knows.
+
+**The purpose:** take Marigold home. If the Queen sees that her daughter is alive she has hope again, her
+grief ends, and everyone wakes up.
+
+### What the player learns, and when
+
+The opening has to be enough to stand on, and says one thing on each page. Keep new story in the right act.
+
+| When | What is told |
+| --- | --- |
+| Opening | All of the above, who the party are, and where they are going. Not which healer it was |
+| Act 1 | Each foe shows the work that swallowed them. The princess is fading, because the spell was never finished |
+| Act 2 | The healer's book: every memory brings her back a little more. Hazel keeps something to herself |
+| Act 3 | The Sickroom, Bram's door, and somebody who said she was sorry |
+| The Queen falls | Marigold sings the lullaby, her mother knows her, and the grief comes loose |
+| Last fight | It was Hazel, and what finishing the spell would cost |
+
+Everything the plot needs is on screens that every campaign passes through, whether or not Hazel is there.
+Encounters only add to it. The Party screen has a short "story so far" for each act (`Story.SO_FAR`).
+
+Each of the three who promise to take her home has a stake in it:
+
+- **Bram, the Warden**, was the princess's guard, and was away from her door on the night of the spell.
+- **Robin, the Striker**, has a brother, Wren, who is Hollowed.
+- **Hazel, the Mender**, was one of the princess's healers.
 
 The foes aren't monsters. Each one was somebody, and you find out who when it falls.
 
+It is all told like a fairy tale, but plainly: past tense, short sentences, the cause before the effect, no riddles, and names an English reader
+can say at first sight. Rules text stays short and plain. Keep both for anything new.
+
+## The princess
+
+Marigold, about 18, walks with the party as the **Lost Princess**, with a light in her hand. She can't be hurt and isn't one of the four. Once in
+every fight you can ask her for help, for no Energy. She gets one memory back in each act, and with it one
+more effect. Each stage keeps what came before:
+
+| When | She remembers | Her help |
+| --- | --- | --- |
+| Act 1 | How to shine | All allies gain 3 Block. Draw 1 |
+| Act 2 | Her laugh | Also heals everyone 2 |
+| Act 3 | Her mother's lullaby | Also gives 1 Energy |
+| Last fight | Her name | Also gives everyone 1 Strength |
+
+Every 2 spirits released add 1 to the Block, up to 6 more. Taking her home is what frees the Queen, and
+Hazel is after her in the last fight. The numbers are in `scripts/data/princess.gd`. **GUESS: all of them.**
+
 ## The twist
 
-Odile didn't just write the spell, she cast it, and the Queen never asked for it. The princess, Maren,
-was Odile's patient and died of a wrong dose. Odile wanted to forget that night. The spell took
-everyone's memory but hers, so now she means to finish it: if nobody remembers Maren, it never
-happened. The Queen has been holding the spell shut, and Odile needed the party to break her grip.
-Once the Queen falls, Odile takes the light and is the final boss.
+Hazel is the healer who cast the spell. It went wrong and she could not find the princess, so she told the
+Queen that Marigold was dead, and let her give up hope. She has come to finish the spell. It needs more light,
+and the light of all the Hollowed is caught in the Queen's grief: burn it, and Marigold lives but nobody else
+ever wakes. She needed the party to get it out of the Queen's hands, and then she is the final boss.
 
-- **Clues:** "so everyone says" in the intro; the page only she can read, and reads twice; Kestrel's
-  doubts; the Sickroom encounter. The map and card text never name her as the last fight.
-- **Keep her or not:** before act 3 the player can trust Odile or leave her by the river. She is the
+It is the same choice the player has been making. Binding uses other people's light for a good reason. In the
+best ending the people who were set free give a little of their own, and that finishes the spell.
+
+- **Clues:** she knows which shelf the book is on; the page she reads twice; the princess, who never sits
+  beside her; Robin's doubts; Willow's empty coffin; the labels in the Sickroom. The map and card text never
+  name her as the last fight.
+- **Keep her or not:** before act 3 the player can trust Hazel or leave her by the river. She is the
   final boss either way, and the party is four people either way.
 
-| | Trusted Odile | Left her behind |
+| | Trusted Hazel | Left her behind |
 | --- | --- | --- |
-| Act 3 | Odile and her cards | The recruit not picked in act 2, with 4 cards |
+| Act 3 | Hazel and her cards | The recruit not picked in act 2, with 4 cards |
 | At the reveal | That recruit arrives, with 4 upgraded cards | Nobody changes |
-| Odile's cards | Stay as **Lessons**: nobody has to be standing to play them | Left with her |
-| Odile's traits | The recruit gets as many as she had, and as many items | The same |
+| Hazel's cards | Stay as **Lessons**: nobody has to be standing to play them | Left with her |
+| Hazel's traits | The recruit gets as many as she had, and as many items | The same |
 | Before the last fight | Everyone fully heals | Everyone fully heals |
 
 ## The central choice: release or bind
@@ -44,26 +91,27 @@ After every fight (except the last) you choose what happens to the spirit.
 
 | | Release | Bind |
 | --- | --- | --- |
-| Now | Party heals 3, pick 1 of 3 party cards | Take that foe's Echo card |
+| Now | Party heals 5, pick 1 of 3 party cards | Keep 1 of that foe's 3 Echo cards |
 | Card | Tied to a member; dead weight if they're down | Strong, and always playable |
-| Final fight | Odile loses 8 HP | Odile gains 8 HP |
+| The princess | Shines brighter (see above) | Nothing |
+| Final fight | Hazel loses 8 HP | Hazel gains 8 HP |
 | Ending | Towards *The Long Morning* | Towards *The New Crown* |
 
-Binding makes the road easier and the end harder, and it's the same mistake Odile made. The
+Releasing lets a light rest. Binding puts it back to work, which is the spell's own mistake, and Hazel's. The
 ending depends on the ratio: released at least 3x bound gives the good ending, more bound than
 released gives the dark one, and anything between gives the middle one. All in `RunState.ending()`.
 
 ## Campaign
 
-Three acts, each a branching map of five rooms and a boss: The Emptied Fields (Hollow Colossus),
-The Drowned Archive (The Archivist), The Crown of Vael (Queen Ysolde, then Odile, two phases each). Rooms are
+Three acts, each a branching map of five rooms and a boss: The Empty Fields (the Stone Giant),
+The Drowned Library (the Royal Librarian), The Castle of Rosemere (Queen Eleanor, then Hazel, two phases each). Rooms are
 fights, elites, encounters, campfires and pedlars. Wounds carry over. Downed members get back up
 with 30% HP after a win. The party fully heals between acts. **GUESS: party of 4.**
 
 ## Ways to change the deck
 
 - Card reward after releasing a spirit (1 of 3, can skip)
-- Echo card from binding a spirit
+- Echo card from binding a spirit (1 of 3, different for every foe)
 - Pedlar: buy cards, or pay to remove one (gets pricier each time)
 - Campfire: upgrade a card instead of healing
 - Encounters: story choices that add, remove or upgrade cards, sometimes at a cost
@@ -80,14 +128,14 @@ be met, never the same one twice:
 
 | Hero | Plays around |
 | --- | --- |
-| **Linnet, the Bard** | Chorus: stronger for each member who has acted this turn |
-| **Ansel, the Duelist** | Riposte: draws attacks and hurts whoever hits him |
+| **Melody, the Bard** | Chorus: stronger for each member who has acted this turn |
+| **Jasper, the Duelist** | Counter: draws attacks and hurts whoever hits him |
 | **Hob, the Keeper** | Biscuit the badger, who bites every turn and grows all fight |
-| **Morrow, the Sexton** | Unearth: brings back discards, and hits harder with a full discard pile |
+| **Willow, the Gravedigger** | Unearth: brings back discards, and hits harder with a full discard pile |
 
 Four people fight. Anyone beyond that waits **at camp**, with their cards, and can be swapped in at any
 campfire. They never leave the story, so scenes and events still work with anyone on the bench. Heroes
-met later arrive with more upgraded cards, traits and items. Morrow is also a clue to the twist.
+met later arrive with more upgraded cards, traits and items. Willow is also a clue to the twist.
 
 ## Passive items
 
@@ -96,6 +144,19 @@ depends on who is in the party. Elites always leave one behind, ordinary fights 
 of the time, and pedlars sell one. An item is a trigger plus ordinary card effects, all in
 `scripts/data/item_library.gd`, so new ones need no code. They need a picture in `tools/items.py`.
 
+## Seeing what will happen
+
+Nobody should have to do sums. `CombatState` answers two questions by playing the move out on a copy of
+the fight, so the answers count Strength, Exposed, Weakened, Block, items and traits, and can't disagree
+with the rules (a test checks them over 60 fights):
+
+- `preview_card()`: the total damage a card will do, shown on a red seal on the card. The seal turns gold
+  when it would finish the fight. Numbers in the card's text are green when raised and violet when lowered.
+- `preview_turn()`: what each hero loses if you end the turn now. It is written over their head ("−5 HP, hit
+  for 8, 3 blocked") and blinks on their HP bar. The enemy's bar does the same for Burn and the like.
+
+The enemy's panel shows its final number, with the working under it when something changed it.
+
 ## Nuance in the fights
 
 - **Relay:** part of a card only works if the last card you played belonged to someone else. This
@@ -103,6 +164,8 @@ of the time, and pedlars sell one. An item is a trigger plus ordinary card effec
 - **Choosing an ally:** heals and single-target Block now ask who they're for.
 - **Ailments:** Exposed (takes 50% more), Weakened (deals 25% less), Burn. Both sides use the first two.
 - **Forgotten:** dead cards some foes shuffle into your deck for that fight.
+- **No dead hands:** with somebody down, a hand with nothing playable swaps one card for one a survivor can
+  play. Three or more Forgotten in the hand prevent it (`FORGOTTEN_LIMIT`). **GUESS: three.**
 - **Strength** and **Fades** (one use per fight) allow bigger effects without breaking long fights.
 - Each member has a job: the Warden turns Block into damage, the Striker chains off others, the
   Mender runs tempo and revives, the Hexer builds Burn, the Runesmith feeds Energy and Strength.
@@ -113,14 +176,15 @@ of the time, and pedlars sell one. An item is a trigger plus ordinary card effec
 
 | | Campaigns won | Last fight won, once reached |
 | --- | --- | --- |
-| Release all, trust Odile | 53% | 86% |
-| Release all, leave Odile | 50% | 76% |
-| Bind all, trust Odile | 55% | 62% |
-| Bind all, leave Odile | 52% | 56% |
+| Release all, trust Hazel | 52% | 84% |
+| Release all, leave Hazel | 53% | 74% |
+| Bind all, trust Hazel | 59% | 62% |
+| Bind all, leave Hazel | 52% | 54% |
 
 Items and new heroes made the party stronger, so foes gained 10% HP in act 1, 18% in act 2 and 25% in
-act 3, and hit up to 10% harder. Among the new heroes the bot does best with Hob and worst with Ansel,
-whose Riposte needs planning it can't do. Before the twist it was 36% releasing and 43% binding. Bind-everything runs mostly die to Odile;
+act 3, and hit up to 10% harder. Among the new heroes the bot does best with Hob and worst with Jasper,
+whose Counter needs planning it can't do. The princess and the choice of Echoes made the party stronger
+again, so foes gained another 10%, 15% and 18% HP by act. Before the twist it was 36% releasing and 43% binding. Bind-everything runs mostly die to Hazel;
 release-everything runs die all along the road, which is the trade we want. A thoughtful player
 should do better. Treat this as "not broken", not as tuned.
 
@@ -128,5 +192,5 @@ should do better. Treat this as "not broken", not as tuned.
 
 - Fights with more than one enemy
 - Unique art per card
-- Sound and music
+- Music
 - Something that carries over between campaigns

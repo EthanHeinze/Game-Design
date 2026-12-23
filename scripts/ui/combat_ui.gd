@@ -1,13 +1,22 @@
 class_name CombatUI
 extends MarginContainer
-## Combat screen: party on the left, enemy on the right, hand along the bottom,
-## battle log on the side. BattleAnimator acts out the blows. Emits `finished` once the fight is decided.
+## Combat screen: the party and the enemy stand in the scenery with their plates at their feet, the
+## hand runs along the bottom, and the battle log sits beside it. BattleAnimator acts out the blows. Emits `finished` once the fight is decided.
 
 signal finished(won: bool)
 
-const FOE_COLOR := Color(0.75, 0.40, 1.0)
-const HAND_WIDTH := 960
+const FOE_COLOR := Color(0.66, 0.38, 0.86)
+const HAND_WIDTH := 940
 const DEAL_GAP := 0.06
+## While an ally is being chosen, a shade falls over everything but the allies and the card.
+const SHADE_Z := 20
+const SHADE := Color(0.10, 0.06, 0.16, 0.62)
+## What choosing looks like for each kind of card: the question, its color on scenery and on paper, and a picture.
+const HELP := {
+	"heal": ["Who should be healed?", Kit.LEAF, Color(0.13, 0.42, 0.14), "icons/heart"],
+	"block": ["Who should be shielded?", Kit.SKY, Kit.BLUE, "icons/shield"],
+	"strength": ["Who should be strengthened?", Kit.SUNNY, Kit.GOLD, "icons/sword"],
+}
 
 var combat: CombatState
 
@@ -34,10 +43,25 @@ var _log_text: RichTextLabel
 var _selected := -1
 ## Everyone's numbers as currently shown, by id. Lags the rules while blows are acted out.
 var _shown := {}
-## Each member's widgets, by id: marker, panel, actor, name, bar, status.
+## Each member's widgets, by id: marker, whole (what can be clicked), panel, actor, name, bar, status.
 var _plates := {}
 ## True from End Turn until the enemy has finished acting on screen.
 var _enemy_acting := false
+## End Turn has been pressed once, and is waiting to be pressed again. See Settings.ask.
+var _asked := false
+## What happens if the turn ends now, from CombatState.preview_turn(). {} while the enemy is acting.
+var _forecast := {}
+## Damage of the card under the pointer, shown on the enemy's bar.
+var _aimed_damage := 0
+var _intent_sum: Label
+var _princess: Actor
+var _ask: Button
+var _shade: ColorRect
+var _question: Label
+var _question_hint: Label
+var _shade_moving: Tween
+## The ally under the pointer while choosing, by id.
+var _pointed_ally := ""
 
 
 func start(p_combat: CombatState) -> void:
@@ -63,58 +87,62 @@ func _enter() -> void:
 # ------------------------------------------------------------------ layout
 
 func _build_layout() -> void:
-	var root := Kit.hbox(14)
+	var root := Kit.vbox(8)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	var main := Kit.vbox(4)
-	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(main)
 
 	var field := HBoxContainer.new()
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(field)
+	root.add_child(field)
 	_shown = {combat.enemy.id: combat.enemy.copy()}
-	_party_box = Kit.hbox(8)
+	_party_box = Kit.hbox(12)
 	_party_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	field.add_child(_party_box)
+	field.add_child(_build_princess())
 	for u in combat.party:
 		_shown[u.id] = u.copy()
 		_party_box.add_child(_build_plate(u))
 	field.add_child(Kit.spacer())
 	field.add_child(_build_enemy())
 
-	var info := Kit.hbox(18)
-	main.add_child(info)
-	_energy_label = Kit.label("", 33, Kit.GOLD)
-	info.add_child(_energy_label)
-	_piles_label = Kit.label("", 22, Kit.DIM)
-	_piles_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(_piles_label)
-	_end_turn_button = Kit.button("End Turn", _on_end_turn, 170, "end_turn")
-	info.add_child(_end_turn_button)
-
+	var low := Kit.hbox(12)
+	root.add_child(low)
 	_hand_box = Control.new()
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_box.resized.connect(_place_hand)
 	_hand_box.custom_minimum_size = Vector2(0, CardView.SIZE.y + CardView.LIFT)
-	main.add_child(_hand_box)
+	low.add_child(_hand_box)
 
-	var log_panel := Kit.panel()
-	log_panel.custom_minimum_size = Vector2(270, 0)
-	root.add_child(log_panel)
-	var log_v := Kit.vbox()
-	log_panel.add_child(log_v)
-	var log_top := Kit.hbox()
-	log_v.add_child(log_top)
-	var log_title := Kit.label("Battle Log", 19, Kit.GOLD)
-	log_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	log_top.add_child(log_title)
-	log_top.add_child(Kit.sound_button())
+	var side := Kit.vbox(8)
+	side.custom_minimum_size = Vector2(290, 0)
+	low.add_child(side)
+	var turn := Kit.hbox(10)
+	side.add_child(turn)
+	_energy_label = Kit.painted("", 24, Kit.SUNNY)
+	_energy_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	turn.add_child(_energy_label)
+	_end_turn_button = Kit.button("End Turn", _on_end_turn, 136, "end_turn")
+	turn.add_child(_end_turn_button)
+	var log_panel := Kit.panel(Kit.PAPER, 12)
+	log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(log_panel)
 	_log_text = RichTextLabel.new()
-	_log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_text.scroll_following = true
-	_log_text.add_theme_font_size_override("normal_font_size", 18)
-	_log_text.add_theme_color_override("default_color", Kit.TEXT.darkened(0.1))
-	log_v.add_child(_log_text)
+	_log_text.add_theme_font_size_override("normal_font_size", 15)
+	_log_text.add_theme_color_override("default_color", Kit.TEXT)
+	log_panel.add_child(_log_text)
+
+	# Laid over the sky, out of the field's way.
+	var top := Kit.hbox(10)
+	top.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top)
+	top.add_child(Kit.settings_button())
+	_piles_label = Kit.painted("", 16, Kit.CREAM, false)
+	top.add_child(_piles_label)
+
+	_build_question()
 
 	_flights = Control.new()
 	_flights.top_level = true
@@ -127,7 +155,8 @@ func _build_layout() -> void:
 	var actors := {}
 	for id in _plates:
 		actors[id] = _plates[id]["actor"]
-	_animator.setup(actors, _enemy_actor, combat.enemy.id, root)
+	_animator.setup(actors, _enemy_actor, combat.enemy.id, field)
+	_animator.princess = _princess
 	_animator.units_changed.connect(func(units):
 		_shown = units
 		_refresh_units())
@@ -139,112 +168,299 @@ func _build_layout() -> void:
 		Motion.pop(_intent_panel, 1.1))
 
 
+## The shade, and the question written on it.
+func _build_question() -> void:
+	_shade = ColorRect.new()
+	_shade.color = SHADE
+	_shade.top_level = true
+	_shade.z_index = SHADE_Z
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.modulate.a = 0.0
+	_shade.visible = false
+	add_child(_shade)
+	_shade.size = Vector2(1280, 720)
+	var v := Kit.vbox(-6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.add_child(v)
+	v.position = Vector2(140, 0) # above the tallest hat
+	v.custom_minimum_size.x = 740
+	_question = Kit.title("", 38)
+	_question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_question)
+	_question_hint = Kit.painted("", 17)
+	v.add_child(_question_hint)
+
+
+## "heal", "block" or "strength": what the chosen card is mostly for. "" if none is chosen.
+func _help_kind() -> String:
+	if _selected < 0:
+		return ""
+	for e in combat.hand[_selected].effects:
+		if e.get("target") == "ally" and HELP.has(e["type"]):
+			return e["type"]
+	return "block"
+
+
+func _refresh_question() -> void:
+	var kind := _help_kind()
+	var on := kind != ""
+	_piles_label.visible = not on
+	if on:
+		_question.text = HELP[kind][0]
+		_question.add_theme_color_override("font_color", HELP[kind][1])
+		_question_hint.text = "%s: %s" % [combat.hand[_selected].name,
+			"tap a hero, or tap the card again to cancel." if Sfx.on_touch() else "click a hero, or right-click to cancel."]
+	else:
+		_pointed_ally = ""
+	if on == (_shade.visible and _shade.modulate.a > 0.0 and _shade.get_meta("on", false)):
+		return
+	_shade.set_meta("on", on)
+	if _shade_moving != null:
+		_shade_moving.kill()
+	_shade_moving = create_tween()
+	_shade.visible = true
+	_shade_moving.tween_property(_shade, "modulate:a", 1.0 if on else 0.0, 0.14)
+	if not on:
+		_shade_moving.tween_callback(_shade.hide)
+
+
 func _build_enemy() -> Control:
 	var v := Kit.vbox(4)
 	v.custom_minimum_size = Vector2(320, 0)
 	v.alignment = BoxContainer.ALIGNMENT_END
 
-	var intent_panel := Kit.panel(Kit.PANEL_GOLD, 7)
+	var intent_panel := Kit.panel(Kit.PAPER, 10)
 	intent_panel.z_index = 10 # stays readable over tall hats
 	v.add_child(intent_panel)
 	_intent_panel = intent_panel
 	var iv := Kit.vbox(0)
 	intent_panel.add_child(iv)
-	_intent_name = Kit.label("", 20, Kit.GOLD, true)
+	_intent_name = Kit.label("", 18, Kit.GOLD, true)
 	iv.add_child(_intent_name)
-	_intent_label = Kit.prose("", 23, 300, Kit.TEXT, true)
+	_intent_label = Kit.prose("", 19, 296, Kit.TEXT, true)
 	_intent_label.add_theme_constant_override("line_spacing", 0)
 	iv.add_child(_intent_label)
+	_intent_sum = Kit.prose("", 15, 296, Kit.DIM, true)
+	iv.add_child(_intent_sum)
 
 	var headroom := Control.new()
 	headroom.custom_minimum_size.y = 24
 	v.add_child(headroom)
 	_enemy_actor = Actor.new().setup(combat.enemy.id, 5)
 	v.add_child(_enemy_actor)
-	_enemy_name = Kit.label(combat.enemy.display_name, 24, Kit.TEXT, true)
-	v.add_child(_enemy_name)
+	var plate := Kit.panel(Kit.PAPER, 8)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(plate)
+	var inner := Kit.vbox(3)
+	plate.add_child(inner)
+	_enemy_name = Kit.label(combat.enemy.display_name, 20, Kit.TEXT, true)
+	inner.add_child(_enemy_name)
 	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
-	v.add_child(_enemy_bar)
-	_enemy_status = Kit.label("", 22, Kit.BLUE, true)
-	v.add_child(_enemy_status)
+	inner.add_child(_enemy_bar)
+	_enemy_status = Kit.prose(" ", 17, 290, Kit.BLUE, true)
+	_enemy_status.add_theme_constant_override("line_spacing", -4)
+	inner.add_child(_enemy_status)
 	return v
 
 
 func _build_plate(u: Unit) -> Control:
-	var v := Kit.vbox(2)
+	var v := Kit.vbox(24) # keeps the marker clear of tall hats
 	v.custom_minimum_size = Vector2(150, 0)
-	var marker := Kit.label(" ", 23, Kit.DANGER, true)
-	v.add_child(marker)
-	var panel := Kit.panel()
-	panel.gui_input.connect(func(event):
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	var warning := Kit.vbox(-6)
+	warning.z_index = 10 # stays readable over feathers
+	v.add_child(warning)
+	var marker := Kit.painted(" ", 28, Kit.CORAL)
+	warning.add_child(marker)
+	var sum := Kit.painted(" ", 15, Kit.CREAM)
+	warning.add_child(sum)
+	# While choosing, a slip of paper takes their place, saying what the card would do.
+	var badge := Kit.panel(Kit.PAPER_LIT, 7)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.visible = false
+	warning.add_child(badge)
+	var lines := Kit.vbox(-2)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(lines)
+	# The whole of them can be clicked, from hat to plate.
+	var whole := Kit.vbox(9)
+	whole.mouse_filter = Control.MOUSE_FILTER_STOP
+	whole.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_on_ally_clicked(u))
-	panel.tooltip_text = _trait_text(u)
-	v.add_child(panel)
-	var inner := Kit.vbox(4)
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(inner)
+	whole.mouse_entered.connect(_on_ally_pointed.bind(u, true))
+	whole.mouse_exited.connect(_on_ally_pointed.bind(u, false))
+	whole.tooltip_text = _trait_text(u)
+	v.add_child(whole)
 	var actor := Actor.new().setup(u.id, 4)
-	inner.add_child(actor)
+	whole.add_child(actor)
+	var glow := TextureRect.new()
+	glow.texture = preload("res://assets/ui/glow.png")
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.show_behind_parent = true
+	glow.visible = false
+	actor.add_child(glow)
 	if not u.is_alive():
 		actor.set_pose("down")
-	var name_label := Kit.label(u.display_name, 19, Kit.TEXT, true)
+	var panel := Kit.panel(Kit.PAPER, 8)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	whole.add_child(panel)
+	var edge := StyleBoxFlat.new()
+	edge.draw_center = false
+	edge.set_border_width_all(4)
+	edge.set_corner_radius_all(9)
+	panel.draw.connect(func():
+		if _selected >= 0 and u.is_alive():
+			panel.draw_style_box(edge, Rect2(Vector2.ZERO, panel.size).grow(3)))
+	var inner := Kit.vbox(3)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(inner)
+	var name_label := Kit.label(u.display_name, 17, Kit.TEXT, true)
 	inner.add_child(name_label)
 	var bar := Kit.hp_bar(u.hp, u.max_hp, PartyLibrary.MEMBERS[u.id]["color"], 128)
 	inner.add_child(bar)
-	var status := Kit.prose(" ", 20, 132, Kit.BLUE, true)
-	status.custom_minimum_size.y = 42
-	status.add_theme_constant_override("line_spacing", 0)
+	var status := Kit.prose(" ", 16, 128, Kit.BLUE, true)
+	status.add_theme_constant_override("line_spacing", -4)
 	inner.add_child(status)
 	var row := Kit.hbox(6, true)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(row)
 	var icons := {}
 	for id in u.items:
-		icons[id] = Kit.item_icon(id, 2)
+		icons[id] = Kit.item_icon(id, 30)
 		row.add_child(icons[id])
-	_plates[u.id] = {"items": icons, "marker": marker, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	_plates[u.id] = {"items": icons, "root": v, "badge": badge, "lines": lines, "glow": glow, "edge": edge, "marker": marker, "sum": sum, "whole": whole, "panel": panel, "actor": actor, "name": name_label, "bar": bar, "status": status}
+	return v
+
+
+## The princess floats beside the party. She can't be hurt, and once a fight she can be asked for help.
+func _build_princess() -> Control:
+	var v := Kit.vbox(6)
+	v.custom_minimum_size = Vector2(150, 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	_princess = Actor.new().setup("princess", 4)
+	v.add_child(_princess)
+	var stage := combat.light_stage
+	var p := Kit.panel(Kit.PAPER, 7)
+	v.add_child(p)
+	var inner := Kit.vbox(2)
+	p.add_child(inner)
+	inner.add_child(Kit.label(Princess.STAGES[stage]["name"], 17, Kit.GOLD, true))
+	var words := Kit.prose(CardDef.describe(combat.light, "", false), 14, 130, Kit.TEXT, true)
+	words.add_theme_constant_override("line_spacing", -4)
+	inner.add_child(words)
+	_ask = Kit.button("Ask for help", _on_ask, 132, "confirm")
+	_ask.custom_minimum_size.y = 36
+	_ask.add_theme_font_size_override("font_size", 16)
+	_ask.tooltip_text = "Once in every fight. It costs no Energy."
+	inner.add_child(_ask)
 	return v
 
 
 func _refresh_plate(u: Unit) -> void:
 	var p: Dictionary = _plates[u.id]
 	var shown: Unit = _shown[u.id]
-	var live := combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting
-	var attack := combat.intent_attack()
-	var in_danger: bool = live and u.is_alive() and not attack.is_empty() \
-		and (attack["target"] == "all" or u == combat.threatened_member())
 	var choosing := _selected >= 0 and u.is_alive()
-
-	p["marker"].text = "Choose" if choosing else ("Incoming %d" % combat.intent_damage(u) if in_danger else " ")
-	p["marker"].add_theme_color_override("font_color", Kit.GOLD if choosing else Kit.DANGER)
-	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PANEL_GOLD if choosing else Kit.PANEL_ARCANE))
-	p["panel"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
+	var coming: Dictionary = _forecast["party"][u.id] if not _forecast.is_empty() and u.is_alive() else {"hit": 0, "blocked": 0, "lost": 0}
+	var say := " "
+	var sum := " "
+	var color := Kit.CORAL
+	if coming["hit"] > 0:
+		say = "−%d HP" % coming["lost"]
+		sum = "hit for %d" % coming["hit"]
+		if coming["blocked"] > 0:
+			sum += ", %d blocked" % coming["blocked"]
+		if coming["lost"] == 0:
+			say = "Safe"
+			color = Kit.SKY
+		elif coming["lost"] >= u.hp:
+			say = "Will fall!"
+	p["marker"].text = say
+	p["marker"].add_theme_color_override("font_color", color)
+	p["sum"].text = sum
+	Kit.warn_hp(p["bar"], shown.hp, coming["lost"])
+	p["panel"].add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT if choosing else Kit.PAPER, 8))
+	_offer(u, choosing)
+	p["whole"].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if choosing else Control.CURSOR_ARROW
 	p["name"].text = shown.display_name if shown.is_alive() else "%s (down)" % shown.display_name
 	p["name"].add_theme_color_override("font_color", Kit.TEXT if shown.is_alive() else Kit.DIM)
 	Kit.set_hp(p["bar"], shown.hp)
 	p["status"].text = _status_text(shown)
 
 
-func _status_text(u: Unit) -> String:
+## Lifts a hero out of the shade and says what the chosen card would do for them, or puts them back.
+func _offer(u: Unit, choosing: bool) -> void:
+	var p: Dictionary = _plates[u.id]
+	p["root"].z_index = SHADE_Z + 1 if choosing else 0
+	p["badge"].visible = choosing
+	p["glow"].visible = choosing
+	p["marker"].visible = not choosing
+	p["sum"].visible = not choosing
+	p["panel"].queue_redraw()
+	p["whole"].tooltip_text = "" if choosing else _trait_text(u)
+	if not choosing:
+		return
+	var look: Array = HELP[_help_kind()]
+	var pointed: bool = _pointed_ally == u.id
+	p["edge"].border_color = look[1]
+	p["badge"].modulate = Color.WHITE if pointed or _pointed_ally == "" else Color(0.86, 0.84, 0.88)
+	var actor: Actor = p["actor"]
+	p["glow"].size = Vector2(230, 270)
+	p["glow"].position = actor.size / 2 - p["glow"].size / 2
+	p["glow"].modulate = Color(look[1], 1.0 if pointed else 0.6)
+	Kit.clear(p["lines"])
+	var gains := combat.preview_ally(_selected, u.id)
+	var said := []
+	if gains["hp"] > 0:
+		said.append(["heal", "+%d HP" % gains["hp"]])
+	if gains["block"] > 0:
+		said.append(["block", "+%d Block" % gains["block"]])
+	if gains["strength"] > 0:
+		said.append(["strength", "+%d Strength" % gains["strength"]])
+	if said.is_empty() and not gains["cures"]:
+		p["lines"].add_child(Kit.label("Full health", 18, Kit.DIM, true))
+	for s in said:
+		var row := Kit.hbox(5, true)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(Kit.picture(HELP[s[0]][3], 26))
+		row.add_child(Kit.label(s[1], 22 if s[1].length() < 10 else 18, HELP[s[0]][2]))
+		p["lines"].add_child(row)
+	if gains["cures"]:
+		p["lines"].add_child(Kit.label("Cured", 18, HELP["heal"][2], true))
+	if gains["hit"] > 0:
+		var then := "Safe this turn"
+		if gains["lost"] >= u.hp + gains["hp"]:
+			then = "Will still fall!"
+		elif gains["lost"] > 0:
+			then = "Will lose %d" % gains["lost"]
+		p["lines"].add_child(Kit.label(then, 15, Kit.DANGER if gains["lost"] > 0 else Kit.DIM, true))
+
+
+## Whoever has the room gets told what each word is worth.
+func _status_text(u: Unit, spelt_out := false) -> String:
 	var bits := PackedStringArray()
 	if u.block > 0:
 		bits.append("Block %d" % u.block)
 	if u.taunting:
 		bits.append("Taunt")
 	if u.strength > 0:
-		bits.append("Strength %d" % u.strength)
+		bits.append("Strength +%d" % u.strength + (" to every hit" if spelt_out else ""))
 	if u.riposte > 0:
-		bits.append("Riposte %d" % u.riposte)
+		bits.append("Counter %d" % u.riposte)
 	if u.companion > 0:
 		bits.append("Biscuit %d" % u.companion)
 	if u.burn > 0:
 		bits.append("Burn %d" % u.burn)
 	if u.exposed > 0:
-		bits.append("Exposed %d" % u.exposed)
+		bits.append("Exposed %d" % u.exposed + (" (takes +50%)" if spelt_out else ""))
 	if u.weakened > 0:
-		bits.append("Weakened %d" % u.weakened)
-	return "  ".join(bits) if not bits.is_empty() else " "
+		bits.append("Weakened %d" % u.weakened + (" (deals −25%)" if spelt_out else ""))
+	# A line may break between two of them, never inside one.
+	for i in bits.size():
+		bits[i] = bits[i].replace(" ", "\u00a0")
+	return ("   " if spelt_out else "  ").join(bits) if not bits.is_empty() else " "
 
 
 func _trait_text(u: Unit) -> String:
@@ -283,8 +499,16 @@ func _on_synced(what: String) -> void:
 func _refresh_units() -> void:
 	var e: Unit = _shown[combat.enemy.id]
 	Kit.set_hp(_enemy_bar, e.hp)
-	_enemy_status.text = _status_text(e)
+	_enemy_status.text = _status_text(e, true)
+	_forecast = {}
+	if combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting:
+		_forecast = combat.preview_turn()
+		if _forecast["enemy"] > 0:
+			_enemy_status.text = ("%s   " % _enemy_status.text).lstrip(" ") + "Loses %d HP when you end the turn" % _forecast["enemy"]
+	_warn_enemy()
 	if not _enemy_acting:
+		_intent_sum.text = _intent_working()
+		_intent_sum.visible = _intent_sum.text != ""
 		_intent_name.text = "Next: %s" % combat.current_intent()["name"]
 		_intent_name.add_theme_color_override("font_color", Kit.GOLD)
 		_intent_label.text = _intent_text()
@@ -303,14 +527,17 @@ func _refresh_controls() -> void:
 		last = "     Last played: %s" % PartyLibrary.member_name(combat.last_owner_id)
 	_piles_label.text = "Turn %d     Draw %d     Discard %d%s" % [
 		combat.turn, combat.draw_pile.size(), combat.discard_pile.size(), last]
-	_piles_label.add_theme_color_override("font_color", Kit.DIM)
-	if _selected >= 0:
-		_piles_label.text = "Choose an ally for %s, or click the card again to cancel." % combat.hand[_selected].name
-		_piles_label.add_theme_color_override("font_color", Kit.GOLD)
+	_piles_label.add_theme_color_override("font_color", Kit.CREAM)
+	_refresh_question()
+	_ask.disabled = _enemy_acting or not combat.can_call_light()
+	_ask.text = "Resting" if combat.light_used else "Ask for help"
+	_princess.modulate.a = 0.55 if combat.light_used else 1.0
 	_end_turn_button.disabled = _enemy_acting or combat.phase != CombatState.Phase.PLAYER_TURN
 
 
 func _refresh_hand() -> void:
+	if _asked:
+		_dont_ask() # they have done something else instead
 	for card in _views.keys():
 		if not card in combat.hand:
 			_let_go(card)
@@ -318,12 +545,16 @@ func _refresh_hand() -> void:
 	for i in combat.hand.size():
 		var card := combat.hand[i]
 		var reason := combat.why_unplayable(i)
+		var now := combat.preview_card(i) if combat.phase == CombatState.Phase.PLAYER_TURN else {"total": 0, "kills": false, "hits": []}
 		if _views.has(card):
 			_views[card].update_state(card, reason, combat.relay_ready(card), i == _selected)
+			_views[card].show_damage(card, now)
 			continue
 		var view := CardView.new().setup(card, reason, combat.relay_ready(card))
 		view.size = view.custom_minimum_size
+		view.show_damage(card, now)
 		view.picked.connect(_on_view_picked.bind(card))
+		view.pointed.connect(_on_view_pointed.bind(card))
 		_views[card] = view
 		_hand_box.add_child(view)
 		fresh.append(view)
@@ -391,19 +622,17 @@ func _let_go(card: CardDef) -> void:
 			actor = _plates[combat.living_party()[0].id]["actor"]
 		var to := actor.global_position + actor.size / 2 - view.global_position - view.size / 2
 		tw = m.glide(to, 0.25, 0.0, 0.34)
-		tw.tween_property(view, "modulate", Color(1.8, 1.7, 1.4, 0.0), 0.2).set_delay(0.12)
+		tw.tween_property(view, "modulate", Color(1.4, 1.35, 1.2, 0.0), 0.2).set_delay(0.12)
 	tw.finished.connect(view.queue_free)
 
 
 ## A short banner across the field. Doesn't hold anything up.
 func _announce(text: String) -> void:
 	Sfx.play("your_turn")
-	var l := Kit.label(text, 58, Kit.GOLD, true)
-	l.add_theme_constant_override("outline_size", 12)
-	l.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.15))
+	var l := Kit.title(text, 62)
 	_flights.add_child(l)
-	l.size = Vector2(500, 70)
-	l.position = Vector2(size.x / 2 - 400, 66)
+	l.size = Vector2(500, 90)
+	l.position = Vector2(size.x / 2 - 250, 90)
 	Motion.enter(l, 0.0, Vector2(-120, 0))
 	var tw := l.create_tween()
 	tw.tween_interval(0.65)
@@ -422,8 +651,8 @@ func _intent_text() -> String:
 			who = aimed.display_name if aimed else "someone"
 		match act["type"]:
 			"attack":
-				var dmg := combat.enemy.attack_value(n, aimed if act["target"] == "single" else null)
 				var times := int(act.get("times", 1))
+				var dmg: int = combat.intent_damage(aimed) / times if act["target"] == "single" and aimed else combat.enemy.attack_value(n, null)
 				bits.append("%d%s to %s" % [dmg, " x%d" % times if times > 1 else "", who])
 			"strength": bits.append("+%d Strength" % n)
 			"block": bits.append("%d Block" % n)
@@ -434,9 +663,45 @@ func _intent_text() -> String:
 	return ", ".join(bits)
 
 
+## How the enemy's number came about, if anything has changed it: "9, +4 Strength, +50% Exposed".
+func _intent_working() -> String:
+	var act := combat.intent_attack()
+	if act.is_empty():
+		return ""
+	var bits := PackedStringArray()
+	if combat.enemy.strength > 0:
+		bits.append("+%d Strength" % combat.enemy.strength)
+	if combat.enemy.weakened > 0:
+		bits.append("−25% Weakened")
+	var aimed := combat.threatened_member()
+	if act["target"] == "single" and aimed != null and combat.intent_damage(aimed) != combat.enemy.attack_value(act["amount"], null) * int(act.get("times", 1)):
+		bits.append("+50% Exposed")
+	return "" if bits.is_empty() else "(%d, %s)" % [act["amount"], ", ".join(bits)]
+
+
+## The enemy's bar shows what the card under the pointer would take, or else what ending the turn would.
+func _warn_enemy() -> void:
+	Kit.warn_hp(_enemy_bar, _shown[combat.enemy.id].hp, _aimed_damage if _aimed_damage > 0 else _forecast.get("enemy", 0))
+
+
 # ------------------------------------------------------------------ events
 
+func _on_view_pointed(on: bool, card: CardDef) -> void:
+	_aimed_damage = 0
+	var index := combat.hand.find(card)
+	if on and index >= 0 and combat.phase == CombatState.Phase.PLAYER_TURN and not Sfx.on_touch():
+		_aimed_damage = maxi(combat.preview_card(index)["total"] - combat.enemy.block, 0)
+	_warn_enemy()
+
+
+func _on_ask() -> void:
+	if not _enemy_acting:
+		_selected = -1
+		combat.call_light()
+
+
 func _on_view_picked(card: CardDef) -> void:
+	_aimed_damage = 0
 	_on_card_picked(combat.hand.find(card))
 
 
@@ -454,6 +719,26 @@ func _on_card_picked(index: int) -> void:
 		_refresh_units()
 
 
+func _input(event: InputEvent) -> void:
+	if _selected >= 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		get_viewport().set_input_as_handled()
+		_on_card_picked(_selected)
+
+
+func _on_ally_pointed(u: Unit, on: bool) -> void:
+	if on:
+		_pointed_ally = u.id
+	elif _pointed_ally == u.id:
+		_pointed_ally = ""
+	if _selected < 0 or not u.is_alive():
+		return
+	if on and not Sfx.on_touch():
+		Sfx.hover("card_hover")
+		Motion.pop(_plates[u.id]["badge"], 1.12)
+	for ally in combat.party:
+		_offer(ally, ally.is_alive())
+
+
 func _on_ally_clicked(u: Unit) -> void:
 	if _selected < 0 or not u.is_alive():
 		return
@@ -463,9 +748,24 @@ func _on_ally_clicked(u: Unit) -> void:
 	_refresh_units()
 
 
+## True while there is a card that could still be paid for.
+func _could_still_play() -> bool:
+	return range(combat.hand.size()).any(combat.can_play)
+
+
+func _dont_ask() -> void:
+	_asked = false
+	_end_turn_button.text = "End Turn"
+
+
 func _on_end_turn() -> void:
 	if _enemy_acting:
 		return
+	if Settings.ask and not _asked and _could_still_play():
+		_asked = true
+		_end_turn_button.text = "Sure?"
+		return
+	_dont_ask()
 	_selected = -1
 	_enemy_acting = true
 	if not _views.is_empty():

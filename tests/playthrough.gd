@@ -66,6 +66,8 @@ func press_in_fight(ui: CombatUI) -> void:
 			if ui._selected >= 0:
 				ui._on_ally_clicked(ui.combat.living_party()[0])
 			return
+	if randf() < 0.5:
+		ui._on_ask()
 	ui._on_end_turn()
 
 

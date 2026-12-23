@@ -6,14 +6,14 @@ extends RefCounted
 
 const KEYWORDS := {
 	"Relay": "Relay: this part only happens if the last card you played this turn belonged to someone else.",
-	"Taunt": "Taunt: single-target attacks hit this ally until the enemy acts.",
+	"Taunt": "Taunt: attacks on one ally hit this one instead, until the enemy has acted.",
 	"Block": "Block: absorbs damage. Party Block clears at the start of your turn.",
 	"Burn": "Burn: hurts the enemy when its turn starts, then drops by 1.",
 	"Expose": "Exposed: takes 50% more damage from attacks.",
 	"Weaken": "Weakened: deals 25% less attack damage.",
 	"Strength": "Strength: adds to every hit for the rest of the fight.",
 	"Chorus": "Chorus: counts the party members who have played a card this turn, including this one.",
-	"Riposte": "Riposte: every hit they take deals this much back. Lasts until your next turn.",
+	"Counter": "Counter: every hit they take deals this much back. Lasts until your next turn.",
 	"Biscuit": "Biscuit: bites for her strength at the end of each of your turns, while the Keeper is standing.",
 	"Unearth": "Unearth: return your latest discards to your hand.",
 	"Fades": "Fades: gone for the rest of this fight once played.",
@@ -26,6 +26,8 @@ var cost: int
 var upgraded: bool
 var fades: bool
 var rare: bool
+## For an echo, whose it was.
+var foe: String
 ## Each effect is a Dictionary, e.g. {"type": "damage", "amount": 6, "relay": true}.
 ## See CombatState._apply_effect for the supported types.
 var effects: Array
@@ -72,27 +74,33 @@ func glossary() -> String:
 
 
 ## Writes the rules text from the effects, so numbers can never drift apart.
-static func describe(p_effects: Array, owner_name: String, p_fades: bool) -> String:
+##
+## `hits` is what each effect would really do in the fight going on: a list of blows, or null (see
+## CombatState.preview_card). A number that has gone up is written ↑9, and one that has gone down ↓9.
+static func describe(p_effects: Array, owner_name: String, p_fades: bool, hits := []) -> String:
 	var parts := PackedStringArray()
-	for e in p_effects:
+	for i in p_effects.size():
+		var e: Dictionary = p_effects[i]
+		var blows: Array = hits[i] if i < hits.size() and hits[i] != null else []
+		var comes_to := " (%d)" % blows[0] if not blows.is_empty() else ""
 		var n := int(e.get("amount", 0))
 		var t: String = e.get("target", "")
 		var line := ""
 		match e["type"]:
 			"damage":
 				var times := int(e.get("times", 1))
-				line = "Deal %d%s." % [n, "" if times == 1 else " x%d" % times]
-			"damage_from_block": line = "Deal damage equal to %s's Block." % owner_name
-			"damage_from_burn": line = "Deal damage equal to the enemy's Burn%s." % (" +%d" % n if n > 0 else "")
-			"damage_chorus": line = "Chorus: deal %d per member." % n
+				line = "Deal %s%s." % [_live(n, blows), "" if times == 1 else " x%d" % times]
+			"damage_from_block": line = "Deal damage equal to %s's Block%s." % [owner_name, comes_to]
+			"damage_from_burn": line = "Deal damage equal to the enemy's Burn%s%s." % [" +%d" % n if n > 0 else "", comes_to]
+			"damage_chorus": line = "Chorus: deal %d per member%s." % [n, comes_to]
 			"block_chorus": line = "Chorus: all allies gain %d Block per member." % n
-			"damage_from_riposte": line = "Deal %d plus %s's Riposte." % [n, owner_name]
-			"damage_from_discard": line = "Deal %d, +1 per card in your discard pile." % n
+			"damage_from_riposte": line = "Deal %d plus %s's Counter%s." % [n, owner_name, comes_to]
+			"damage_from_discard": line = "Deal %d, +1 per card in your discard pile%s." % [n, comes_to]
 			"companion_strike":
 				var bites := int(e.get("times", 1))
-				line = "Biscuit bites now for +%d%s." % [n, "" if bites == 1 else ", x%d" % bites]
+				line = "Biscuit bites now for +%d%s%s." % [n, "" if bites == 1 else ", x%d" % bites, comes_to]
 			"companion": line = "Biscuit gets %d stronger." % n
-			"riposte": line = "Riposte %d." % n
+			"riposte": line = "Counter %d." % n
 			"unearth": line = "Unearth %d." % n
 			"block":
 				match t:
@@ -124,3 +132,12 @@ static func describe(p_effects: Array, owner_name: String, p_fades: bool) -> Str
 	if p_fades:
 		parts.append("Fades.")
 	return " ".join(parts)
+
+
+## The damage of one blow, marked if something has changed it. The first may be stronger than the rest.
+static func _live(base: int, blows: Array) -> String:
+	if blows.is_empty():
+		return str(base)
+	var each: int = blows[-1]
+	var mark := "↑" if each > base else ("↓" if each < base else "")
+	return "%s%d%s" % [mark, each, " (first ↑%d)" % blows[0] if blows[0] > each else ""]

@@ -16,17 +16,17 @@ func _initialize() -> void:
 	root.add_child(main)
 	await shot("01_title")
 	main.chosen.emit("new")
-	await shot("02_intro")
-	for i in 2:
+	for page in Story.INTRO.size():
+		await create_timer(1.2).timeout
+		await shot("02_intro_%d" % (page + 1))
 		main.chosen.emit(true)
-	await shot("03_intro_party")
-	main.chosen.emit(true)
-	await process_frame
-	main.chosen.emit(true)
 	await shot("04_map")
 	main.chosen.emit(1)
 	await shot("05_fight")
 	var ui := fight_ui()
+	ui._on_ask()
+	await create_timer(0.4).timeout
+	await shot("05_little_light")
 	ui.combat.hand.append(CardLibrary.make("follow_through"))
 	ui.combat.hand.append(CardLibrary.make("mend"))
 	ui.combat.hand.append(CardLibrary.make("passing_curse", true))
@@ -72,7 +72,8 @@ func _initialize() -> void:
 	run.recruit("hexer")
 	main._pick_card("Choose a card to upgrade. Each is shown as it will be.", run.upgradable(), true, true)
 	await shot("15_upgrade")
-	main._story(Story.ENDINGS["dawn"]["text"], Story.ENDINGS["dawn"]["name"], Story.ENDINGS["dawn"]["art"])
+	main._place.go("dawn")
+	main._story(Story.ENDINGS["dawn"]["text"], Story.ENDINGS["dawn"]["name"], main.NO_ART)
 	await shot("16_ending")
 	main._fight({"type": "boss", "id": "archivist"})
 	await shot("17_archivist")

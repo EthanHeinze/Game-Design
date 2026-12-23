@@ -8,6 +8,9 @@ static func play_fight(c: CombatState) -> void:
 	var guard := 0
 	while c.phase == CombatState.Phase.PLAYER_TURN and guard < 600:
 		guard += 1
+		var act := sure_act(c)
+		if act >= 0:
+			c.reach(act)
 		if c.can_call_light():
 			var coming := 0
 			for u in c.living_party():
@@ -26,6 +29,25 @@ static func play_fight(c: CombatState) -> void:
 			c.end_turn()
 		else:
 			c.play_card(best, pick_ally(c, c.hand[best]))
+
+
+## The act to reach this foe with, once the clues and wrong tries leave only one, or -1. It looks only at what
+## a player can see, and works it out as they would: which people fit every clue so far?
+static func sure_act(c: CombatState) -> int:
+	if c.why_cant_reach() != "":
+		return -1
+	var fits := suspects(c.foe["id"], c.clues.map(func(clue): return clue["line"])).map(func(p): return p["act"])
+	var left := c.reach_options().filter(func(o): return not o["tried"] and o["act"] in fits)
+	return left[0]["index"] if left.size() == 1 else -1
+
+
+## The people this foe could be, going by the lines seen.
+static func suspects(foe_id: String, lines: Array) -> Array:
+	var people := PeopleLibrary.people(foe_id)
+	var details: Array = PeopleLibrary.FOES[foe_id]["details"]
+	return range(people.size()).filter(func(who): return range(details.size()).all(func(d):
+		var others: Array = details[d]["lines"][1 - PeopleLibrary.ANSWERS[who][d]]
+		return not lines.any(func(line): return line in others))).map(func(who): return people[who])
 
 
 static func pick_ally(c: CombatState, card: CardDef) -> String:
@@ -107,9 +129,15 @@ static func _hit(c: CombatState, owner: Unit, n: float) -> float:
 ## Plays a whole campaign. `bind_all` picks which way every spirit goes, `keep_odile` whether she
 ## stays in the party for act 3. `wanderers` is "none" to turn everyone away, "mixed" to take them
 ## along and fight with about half, or a hero's id to meet that one first and always use them.
-## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights"}.
-static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wanderers := "mixed") -> Dictionary:
+## `gifts` are taken at the gate. "reachable" counts the fights with somebody to find out about, and "reached"
+## those where it reached them.
+## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights", "reachable", "reached"}.
+static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wanderers := "mixed", gifts := []) -> Dictionary:
 	var run := RunState.new_run(seed_value)
+	for id in gifts:
+		answer(run, run.apply_gift(id))
+	var reachable := 0
+	var reached := 0
 	var fight_seed := seed_value * 100
 	var turns := 0
 	var fights := 0
@@ -125,6 +153,8 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 				var c := run.make_combat(room["id"], fight_seed)
 				play_fight(c)
 				turns += c.turn
+				reachable += int(not c.reach_options().is_empty())
+				reached += int(c.reached)
 				if room["id"] == "queen" and c.phase == CombatState.Phase.WON:
 					run.traitor_turns()
 					room = {"type": "boss", "id": "odile"}
@@ -133,7 +163,8 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 					play_fight(c)
 					turns += c.turn
 				var result := {"won": c.phase == CombatState.Phase.WON, "act": run.act, "foe": room["id"],
-					"ending": run.ending(), "deck": run.deck.size(), "turns": turns, "fights": fights}
+					"ending": run.ending(), "deck": run.deck.size(), "turns": turns, "fights": fights,
+					"reachable": reachable, "reached": reached}
 				if not result["won"] or room["id"] == "odile":
 					return result
 				run.finish_fight(c, room["type"])
@@ -145,7 +176,7 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 						echoes.append({"id": id, "up": false})
 					run.bind_spirit(room["id"], best_card(echoes)["id"])
 				else:
-					run.release_spirit()
+					run.release_spirit(room["id"], room.get("who", ""), c.reached)
 					take_card(run, run.card_choices())
 				if room["type"] != "fight":
 					run.learn_trait(run.trait_choices()[0])
@@ -175,12 +206,7 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 				for option in Story.EVENTS[room["id"]]["options"]:
 					if run.silver < option.get("needs_silver", 0):
 						continue
-					for screen in run.apply_ops(option["ops"]):
-						match screen:
-							"pick_upgrade": upgrade_something(run)
-							"pick_remove": run.remove_card(0)
-							"rare_reward": take_card(run, run.card_choices(true))
-							"trait": run.learn_trait(run.trait_choices()[0])
+					answer(run, run.apply_ops(option["ops"]))
 					break
 		var who := run.meeting_due()
 		if who != "" and wanderers != "none":
@@ -188,6 +214,20 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 			if run.member(who).is_empty() and (wanderers == who or seed_value % 2 == 0):
 				swap_in(run, who, seed_value)
 	return {}
+
+
+## Makes the choices that RunState.apply_ops() leaves to the player.
+static func answer(run: RunState, screens: Array) -> void:
+	for screen in screens:
+		match screen:
+			"pick_upgrade": upgrade_something(run)
+			"pick_remove": run.remove_card(0)
+			"rare_reward": take_card(run, run.card_choices(true))
+			"trait": run.learn_trait(run.trait_choices()[0])
+			"pick_copy": run.copy_card(run.copyable()[0])
+			"pick_item": run.gain_item(run.item_choices()[0])
+			"pick_trade": run.trade_card(run.tradable()[0])
+			_: push_error("Unknown screen: %s" % screen)
 
 
 ## Puts someone from camp in the party, in place of anyone but Hazel.

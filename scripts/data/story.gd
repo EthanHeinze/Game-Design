@@ -112,6 +112,22 @@ const EVENTS := {
 			{"label": "Give her silver for paint", "hint": "Pay 25 silver. Everyone gains 3 max HP.", "needs_silver": 25, "ops": [["silver", -25], ["max_hp_all", 3]],
 				"result": "She bought blue. By morning your own names were up on the wall, and beside them, in the biggest letters of all: Marigold.\n\nThe princess read it twice. \"It is pretty,\" she said. \"I wish I could remember it.\""},
 		]},
+	"horseshoe_heap": {"act": 0, "name": "The Horseshoe Heap",
+		"text": "A blacksmith was making horseshoes, and he was Hollowed. The heap behind him was higher than his roof, though there was not a horse left in the village.\n\nHe had not let his fire go out for a year. It was the hottest forge that any of you had ever seen.",
+		"options": [
+			{"label": "Share his forge", "hint": "Everyone loses 5 HP. Upgrade 2 cards of your choice.", "ops": [["hurt_all", 5], ["pick_upgrade"], ["pick_upgrade"]],
+				"result": "He never stopped, so you had to work around his hammer. It was a long night, and there were a lot of burnt fingers. But he knew his trade, and you learned by watching him."},
+			{"label": "Take some horseshoes to sell", "hint": "Gain 35 silver.", "ops": [["silver", 35]],
+				"result": "You filled a sack, and sold it by weight to a pedlar on the road. When you looked back, the heap was already as high as before."},
+		]},
+	"beekeeper": {"act": 0, "name": "The Beekeeper",
+		"text": "Forty beehives stood in a row. The beekeeper was Hollowed. He lifted the lid of each hive, looked in, and put it back, and at the end of the row he turned round and began again.\n\nHe had forgotten about the honey. Nobody had taken any for a year, and it was running down the legs of the hives.",
+		"options": [
+			{"label": "Take a hive each", "hint": "Everyone gains 3 max HP, then loses 6 HP.", "ops": [["max_hp_all", 3], ["hurt_all", 6]],
+				"result": "The bees did not like it. Everyone was stung, and Robin was stung on the nose. But there was honey on your bread for weeks, and you were all the stronger for it."},
+			{"label": "Send Bram, in his armour", "hint": "Everyone heals 10, then Bram loses 8 HP.", "ops": [["heal_all", 10], ["hurt", "warden", 8]],
+				"result": "Bram said that no bee could sting through steel. This was true, but there were gaps. He came back with a full bucket, and walked a long way behind the rest of you until the last bee had found its way out."},
+		]},
 	# ------------------------------------------------ Act 2
 	"margin_notes": {"act": 1, "name": "The Healer's Notebooks",
 		"text": "On a low shelf lay the notebooks of the healer who cast the spell. There was no name in them. On every page she had tried another way to save the princess, and crossed it out.\n\nOn the last page it said: I will not lose her. I do not care what it costs.\n\nHazel read it over your shoulder, and said nothing.",
@@ -138,6 +154,24 @@ const EVENTS := {
 				"result": "The pages were blank until you touched them. After that, they were all about you."},
 			{"label": "Give her a lantern", "hint": "Pay 30 silver. Everyone heals 14.", "needs_silver": 30, "ops": [["silver", -30], ["heal_all", 14]],
 				"result": "She read by the light of it. The whole drowned room turned gold, and for a little while it was only a library."},
+		]},
+	"book_raft": {"act": 1, "name": "The Raft of Books",
+		"text": "The next room was under water from wall to wall. Two sisters had tied a hundred heavy books together to make a raft, and they had been arguing ever since about which of them was captain. It had kept them both awake for a year.\n\n\"You can pay,\" said one.\n\n\"Or you can leave something behind,\" said the other. \"You are much too heavy.\"",
+		"options": [
+			{"label": "Pay the fare", "hint": "Pay 40 silver. Everyone gains 5 max HP.", "needs_silver": 40, "ops": [["silver", -40], ["max_hp_all", 5]],
+				"result": "The raft leaked, so the fare included a swimming lesson. By the time you reached the far side, even Bram could float."},
+			{"label": "Leave something behind", "hint": "Remove a card from your deck.", "ops": [["pick_remove"]],
+				"result": "They dropped it over the side, and the raft rose an inch. Each of them said that it had been her idea."},
+			{"label": "Swim across", "hint": "Everyone loses 6 HP. Gain 55 silver.", "ops": [["hurt_all", 6], ["silver", 55]],
+				"result": "The water was bitterly cold. Halfway over, Robin kicked something hard on the bottom. It was the box where people used to pay for their late books, and it was nearly full."},
+		]},
+	"clock_room": {"act": 1, "name": "The Clock Room",
+		"text": "There were three hundred clocks in the clock room, and the man who looked after them was Hollowed. He wound them one at a time. By the time he reached the last, the first had run down, so he could never stop.\n\nThe smallest clock was shining. He had held it so often that his light had gone out of him and into it.",
+		"options": [
+			{"label": "Give him back his light", "hint": "Everyone heals 10. Counts as releasing a spirit.", "ops": [["heal_all", 10], ["released", 1]],
+				"result": "You opened the little clock, and the light went back to him. He sat down with the key in his hand. One by one the clocks ran down, and when it was quiet you all slept until morning."},
+			{"label": "Keep the clock", "hint": "Gain the Echo Alarm Bell. Counts as binding a spirit.", "ops": [["card", "echo_alarm_bell"], ["bound", 1]],
+				"result": "It rang whenever there was danger, and it never needed winding. When you left, he was reaching for it on the shelf. His hand closed on nothing, and he went on to the next."},
 		]},
 	# ------------------------------------------------ Act 3
 	"brams_post": {"act": 2, "name": "Bram's Door",
@@ -172,6 +206,22 @@ const EVENTS := {
 			{"label": "Dance with them", "hint": "Everyone heals 10. Upgrade a card of your choice.", "ops": [["heal_all", 10], ["pick_upgrade"]],
 				"result": "It was a slow dance. Bram bowed, and the princess took his arm, and for the length of one song she remembered every step."},
 		]},
+	"queens_tray": {"act": 2, "name": "The Queen's Supper",
+		"text": "The cook and the footman were both Hollowed. She made the Queen's supper, and he carried it upstairs. The Queen never took more than a bite, so he carried it down again, and the cook began another.\n\nThere were nine suppers on the kitchen table, and most of them were still warm.",
+		"options": [
+			{"label": "Eat the suppers", "hint": "Everyone heals 14.", "ops": [["heal_all", 14]],
+				"result": "You ate eight of them, and Robin put the ninth in a pocket for later. The cook cleared the plates away, and began another."},
+			{"label": "Make her some toast", "hint": "The Queen starts her fight with 15 less HP.", "ops": [["queen_hp", -15]],
+				"result": "Bram burned the first two slices. The princess cut the crusts off the third, and could not say why. The footman took it upstairs, and this time he came down with an empty plate."},
+		]},
+	"treasury": {"act": 2, "name": "The Treasury",
+		"text": "Two Hollowed treasurers sat between two chests. One of them counted the silver out of the first chest and into the second. The other counted it back again.\n\nBehind them were the things that people had handed in when they left the castle. There was a great shield with a paper label, and the label said: Bram.",
+		"options": [
+			{"label": "Fill your pockets", "hint": "Gain 130 silver. Add 2 Forgottens to your deck.", "ops": [["silver", 130], ["card", "forgotten"], ["card", "forgotten"]],
+				"result": "You counted it all the way up the stairs, so as not to lose any. By the top you knew exactly how much there was, and there were other things that you did not know any more."},
+			{"label": "Ask for Bram's shield", "hint": "Bram learns Hold the Line+.", "ops": [["card_up", "hold_the_line"]],
+				"result": "The treasurers would not let go of it until he had signed for it, twice. It was heavier than he remembered. He carried it on his arm for the rest of the day, to get used to it again."},
+		]},
 }
 
 const ENDINGS := {
@@ -202,4 +252,50 @@ const EVENT_ART := {
 	"set_table": "icons/fire_camp", "familiar_hood": "people/striker", "remembering_child": "icons/scroll",
 	"margin_notes": "icons/scroll", "letter_k": "icons/cards", "drowned_reader": "icons/eye",
 	"brams_post": "people/warden", "princess_room": "people/princess", "sickroom": "icons/heart", "empty_court": "people/mirror_jester",
+	"horseshoe_heap": "icons/flame", "beekeeper": "people/warden", "book_raft": "icons/scroll",
+	"clock_room": "icons/gear", "queens_tray": "icons/crown", "treasury": "icons/coins",
 }
+
+
+# ------------------------------------------------------------------ Rosemere, between campaigns
+# Every campaign tells the story from the beginning, but whoever has been freed stays home. STAYS_HOME says so.
+# {who} is a full name and {short} what friends call them.
+
+const STAYS_HOME := "The story will start again from the beginning. But a light that has come home stays home, however the story ends."
+const AGAIN_TITLE := "Once Upon a Time, Again"
+const AGAIN_TEXT := "The story starts again from the beginning. The Queen is grieving, and the princess is far from home.\n\nBut a light that has come home stays home. Everyone you set free is still in Rosemere, and always will be."
+
+const ROSEMERE_EMPTY := "There is a hook here for everyone who was Hollowed. Set them free on the road, and their pictures will hang here for good."
+const ROSEMERE_HINT := "Choose a picture to see who it is."
+const ROSEMERE_FULL := "Everyone is home, and everyone is awake."
+const ROSEMERE_HOOK_NAME := "An empty hook"
+const ROSEMERE_HOOK := "Somebody is still out there on the road. This hook is for their picture."
+const ROSEMERE_ASLEEP := "The light of {who} is home, but {short} has not woken up yet. If you meet {short} on the road again, and reach them during the fight, they will wake up."
+const ROSEMERE_NO_NEWS := "Nobody new came home this time. The hooks are ready for whenever they do."
+const ROSEMERE_WOKE := "{who} is awake"
+const ROSEMERE_CAME := "{who} is home, but asleep"
+const ROSEMERE_CAME_TEXT := "Their light is in bed, fast asleep. Somebody still has to reach them."
+
+const GATE_TITLE := "At the Gate"
+const GATE_TEXT := "Your neighbours have come to see you off. Take up to two gifts, or none."
+const GATE_ONE := "A neighbour has come to see you off, and brought you a gift."
+const GATE_ECHO_ONLY := "Nobody is awake to see you off. But Rosemere remembers an Echo."
+const GATE_ECHO_TITLE := "Or take an Echo"
+const GATE_ECHO_ALONE := "Take it with you?"
+const GATE_ECHO_COST := "You start with this card. It counts as binding 1 spirit, so the last fight will be harder."
+const GATE_FULL := "You have two already"
+
+# The choice after a fight, by what it means for this person. Their name is only used if you reached them.
+const RELEASE_WAKES := "{who} will wake up at home, in Rosemere."
+const RELEASE_ASLEEP := "Their light will go home to Rosemere, asleep. You did not reach them, so they will not wake up yet."
+const RELEASE_STILL_ASLEEP := "Their light will go back to Rosemere. You did not reach them, so they will still be asleep."
+const RELEASE_AWAKE := "They will go back to Rosemere, where they are awake already."
+const RELEASE_NOBODY := "Give the light back, so that they can wake up when the grief ends."
+const BIND := "Or Bind it: keep an Echo that anybody can play. The last fight will be harder.\n{home}"
+const BIND_AWAY := "They will not come home, but Rosemere will remember the Echo."
+const BIND_HOME := "They are safe at home already, and Rosemere will remember the Echo."
+const BIND_NOBODY := "They stay Hollowed."
+const REWARD_WOKE := "{who} is awake at home. Choose a card."
+const REWARD_HOME := "The light is on its way home. Choose a card."
+
+const HOW_TO_REACH := "Every one of the Hollowed used to be somebody. The same foe can be a different person each time you meet it.\n\nWatch what it does. You see a clue when the fight starts, and more as it goes on. Some heroes are quick to notice certain things, and they see them as soon as they play a card.\n\nWhen you think you know who it is, you can try to reach them. It costs 1 Energy, and you get one try each turn. If you are wrong, the foe gets stronger. If you are right, it stops what it was doing and is Weakened.\n\nIf you release somebody you have reached, they wake up at home in Rosemere. If you release them without reaching them, they go home asleep. Either way, they stay there for good, even if you lose. Neighbours who are awake will bring you gifts before you set out."

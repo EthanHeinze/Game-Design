@@ -15,6 +15,11 @@ const FINE := {
 	"archive": {"air": Color(0.86, 0.97, 0.94), "sun": Color(0.80, 1.0, 0.78), "from": Vector2(-0.2, -0.98), "beams": 0.30, "shade": 0.07, "motes": "dust"},
 	"crown": {"air": Color(1.0, 0.89, 0.89), "sun": Color(1.0, 0.72, 0.45), "from": Vector2(-0.85, -0.5), "beams": 0.22, "shade": 0.10, "motes": "petals"},
 	"rite": {"air": Color(0.78, 0.75, 1.0), "sun": Color(0.80, 0.72, 1.0), "from": Vector2(0.55, -0.84), "beams": 0.14, "shade": 0.14, "motes": "wisps"},
+	# The terrace of Rosemere, by how many are awake. The same picture twice, and "wash" makes a morning of it.
+	"rosemere_night": {"picture": "rite", "air": Color(0.84, 0.80, 0.98), "sun": Color(0.90, 0.80, 0.90), "from": Vector2(0.55, -0.84), "beams": 0.10, "shade": 0.14, "motes": "fireflies"},
+	"rosemere_dusk": {"picture": "crown", "air": Color(1.0, 0.89, 0.89), "sun": Color(1.0, 0.72, 0.45), "from": Vector2(-0.85, -0.5), "beams": 0.18, "shade": 0.10, "motes": "petals"},
+	"rosemere_dawn": {"picture": "crown", "air": Color(1.0, 0.98, 0.92), "sun": Color(1.0, 0.90, 0.66), "from": Vector2(0.1, -0.9), "beams": 0.26, "shade": 0.06, "motes": "petals",
+		"wash": [Color(0.66, 0.86, 1.0, 0.40), Color(1.0, 0.98, 0.84, 0.30), Color(1.0, 0.98, 0.90, 0.10)]},
 	"camp": {"air": Color(0.80, 0.82, 0.98), "sun": Color(1.0, 0.62, 0.30), "from": Vector2(0.3, 0.9), "beams": 0.0, "shade": 0.10, "motes": "fireflies"},
 }
 const REACH := 15.0 # how far the nearest things may slide
@@ -65,16 +70,19 @@ func go(to: String, low := false) -> void:
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_view)
 	_picture = TextureRect.new()
-	_picture.texture = load("res://assets/scenes/%s.webp" % to)
+	var painting: String = f.get("picture", to)
+	_picture.texture = load("res://assets/scenes/%s.webp" % painting)
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_picture.size = Vector2(1280, 910)
 	_picture.position.y = down
 	_picture.material = _shaded("picture")
-	_picture.material.set_shader_parameter("map", load("res://assets/scenes/%s_map.png" % to))
+	_picture.material.set_shader_parameter("map", load("res://assets/scenes/%s_map.png" % painting))
 	_picture.material.set_shader_parameter("shade", f["shade"])
 	_view.add_child(_picture)
+	if f.has("wash"):
+		_view.add_child(_wash(f["wash"]))
 	if f["beams"] > 0.0:
 		_add_beams(f)
 	_view.add_child(_motes(f["motes"]))
@@ -94,6 +102,21 @@ func _add_beams(f: Dictionary) -> void:
 	r.material.set_shader_parameter("strength", f["beams"])
 	r.material.set_shader_parameter("from", Vector2(0.72 if f["from"].x > 0 else (0.5 if f["from"].x > -0.3 else 0.10), -0.25))
 	_view.add_child(r)
+
+
+## A thin coat of paint over the whole view: the sky, the horizon and the ground.
+static func _wash(coats: Array) -> TextureRect:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.40, 1.0])
+	g.colors = PackedColorArray(coats)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_to = Vector2(0, 1)
+	var r := TextureRect.new()
+	r.texture = t
+	r.size = Vector2(1280, 720)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
 
 
 static func _shaded(shader: String) -> ShaderMaterial:

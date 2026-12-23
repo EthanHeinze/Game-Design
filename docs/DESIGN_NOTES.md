@@ -101,6 +101,32 @@ Releasing lets a light rest. Binding puts it back to work, which is the spell's 
 ending depends on the ratio: released at least 3x bound gives the good ending, more bound than
 released gives the dark one, and anything between gives the middle one. All in `RunState.ending()`.
 
+## Who the foes were
+
+Every ordinary foe and elite except the Chained Book is one of four people, and which one changes from
+fight to fight, so nobody can learn the answer by heart. All of it is in `scripts/data/people_library.gd`.
+
+- **Clues** are things the foe does, and nobody says what they mean. One is seen as the fight starts, one on
+  turn 2 and one on turn 3. A hero with the right eye sees theirs as soon as they play a card (`EYES`).
+- **One clue fits two of the four people, and any two fit only one.** A test checks this for every foe.
+- **Reach them** costs 1 Energy, once a turn. The right act stops the foe's next move and Weakens it, and it
+  will wake up if released. The wrong one gives it 1 Strength. Damage always wins, whatever you guess.
+- **Moods:** about 40% of ordinary fights and elites after the first start Guarded, Brittle, Weary or Restless.
+
+**GUESS: every number.** A new foe needs four people, three details and an honest fit with `ANSWERS`.
+
+## Rosemere, between campaigns
+
+`scripts/run/kingdom.gd`, with a save of its own. Everyone released goes home for good, even if the campaign
+is lost. Those who were reached are awake, and the rest sleep until a later campaign reaches them. Each has
+a hook on the terrace: empty while they are away, a bed with a light asleep in it, then a painting of them awake.
+The sky goes from night to sunset to dawn as they wake. Fights choose people who aren't
+home yet first. Bound spirits don't come home, but Rosemere remembers their Echo.
+
+At the gate, up to five awake neighbours each offer a gift and you take two at most. More people means more
+choice, not more power, so most gifts have a cost. A remembered Echo can be taken as one of the two, and
+counts as binding a spirit. Each campaign tells the story from the beginning, but whoever is home stays home.
+
 ## Campaign
 
 Three acts, each a branching map of five rooms and a boss: The Empty Fields (the Stone Giant),
@@ -176,10 +202,15 @@ The enemy's panel shows its final number, with the working under it when somethi
 
 | | Campaigns won | Last fight won, once reached |
 | --- | --- | --- |
-| Release all, trust Hazel | 52% | 84% |
-| Release all, leave Hazel | 53% | 74% |
-| Bind all, trust Hazel | 59% | 62% |
-| Bind all, leave Hazel | 52% | 54% |
+| Release all, trust Hazel | 55% | 79% |
+| Release all, leave Hazel | 59% | 76% |
+| Bind all, trust Hazel | 53% | 58% |
+| Bind all, leave Hazel | 45% | 48% |
+
+The bot reaches every foe it can, because it reasons from the clues without mistakes. Turning that off hardly
+changes how often it wins. In a sweep of 500 campaigns for each gift, all but one landed within 5 points of
+taking none. The basket was 9 points better, so it was cut from 3 max HP to 2. A lesson and a copy together
+were 9 worse, so a lesson now adds one Forgotten instead of two.
 
 Items and new heroes made the party stronger, so foes gained 10% HP in act 1, 18% in act 2 and 25% in
 act 3, and hit up to 10% harder. Among the new heroes the bot does best with Hob and worst with Jasper,
@@ -191,6 +222,4 @@ should do better. Treat this as "not broken", not as tuned.
 ## Not built yet (ideas, not commitments)
 
 - Fights with more than one enemy
-- Unique art per card
 - Music
-- Something that carries over between campaigns

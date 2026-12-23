@@ -14,6 +14,7 @@ const NO_ART := "none"
 const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards. While anybody is down, you are always dealt at least one card you can play, unless %d or more Forgotten cards are in your hand.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the princess for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next." % CombatState.FORGOTTEN_LIMIT
 
 var run: RunState
+var kingdom: Kingdom
 var _place: Place
 ## The current screen. Each new screen gets a fresh one while the old one fades out beneath it.
 var _host: Control
@@ -37,6 +38,7 @@ func _ready() -> void:
 	Settings.read()
 	if Settings.fullscreen and not OS.has_feature("web") and Settings.can_fullscreen():
 		Settings.set_fullscreen(true)
+	kingdom = Kingdom.load_kingdom()
 	add_child(Sfx.new())
 	_place = Place.new()
 	add_child(_place)
@@ -48,11 +50,15 @@ func _ready() -> void:
 	finish.layer = 10
 	add_child(finish)
 	finish.add_child(_shader_rect(FINISH))
+	var again := false
 	while true:
 		SettingsPanel.to_title = Callable()
-		await _title_screen()
+		var pick := "new" if again else await _title_screen()
 		SettingsPanel.to_title = func(): get_tree().reload_current_scene()
+		if pick == "new":
+			await _begin()
 		await _play_run()
+		again = await _homecoming()
 
 
 ## Escape opens and closes the settings, and F11 fills the screen. In a browser F11 is the browser's own.
@@ -149,7 +155,8 @@ func _play_run() -> void:
 					won = await _fight(room)
 				if not won:
 					RunState.delete_save()
-					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Try again", "defeat")
+					kingdom.end_campaign("defeat")
+					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Continue", "defeat")
 					return
 				if room["id"] == "odile":
 					await _finale()
@@ -170,7 +177,7 @@ func _fight(room: Dictionary) -> bool:
 	_new_screen()
 	_host.add_child(ui)
 	Sfx.play("boss_start" if room["type"] == "boss" else "fight_start")
-	var combat := run.make_combat(room["id"])
+	var combat := run.make_combat(room["id"], -1, room if room.has("who") else {})
 	ui.start(combat)
 	if not await ui.finished:
 		return false
@@ -180,10 +187,12 @@ func _fight(room: Dictionary) -> bool:
 	var earned := run.finish_fight(combat, room["type"])
 	for m in run.members:
 		_hp_shown[m["id"]] = m["hp"]
-	var choice := await _spirit_screen(room["id"], earned)
+	var person := run.person_in(room)
+	var choice := await _spirit_screen(room["id"], earned, person, combat.reached)
 	if choice == "release":
-		run.release_spirit()
-		await _card_reward("The light is on its way home. Choose a card.", run.card_choices())
+		run.release_spirit(room["id"], person.get("id", ""), combat.reached)
+		var wakes := combat.reached or _wakes_anyway(room["id"], person)
+		await _card_reward((Story.REWARD_WOKE if wakes else Story.REWARD_HOME).format({"who": person.get("name", "")}), run.card_choices(), person.get("id", "") if wakes else "")
 	else:
 		run.bind_spirit(room["id"], choice)
 	if room["type"] != "fight":
@@ -223,11 +232,12 @@ func _reveal() -> void:
 
 func _finale() -> void:
 	RunState.delete_save()
+	kingdom.end_campaign(run.ending())
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
 	_place.go(ending["place"])
 	await _story(ending["text"], ending["name"], NO_ART, "Continue", "release")
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
-		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], NO_ART, "Back to the title")
+		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], NO_ART, "Continue")
 
 
 # ------------------------------------------------------------------ frame
@@ -345,8 +355,9 @@ func _choose(value) -> Callable:
 
 # ------------------------------------------------------------------ title and story
 
-func _title_screen() -> void:
-	var saved := RunState.load_run()
+## Returns "continue" with the saved campaign in `run`, or "new".
+func _title_screen() -> String:
+	var saved := RunState.load_run(kingdom)
 	while true:
 		_new_screen()
 		_place.go("title")
@@ -363,6 +374,7 @@ func _title_screen() -> void:
 		if saved != null:
 			buttons.add_child(Kit.button("Continue", _choose("continue"), 250, "confirm"))
 		buttons.add_child(Kit.button("New campaign", _choose("new"), 250, "confirm"))
+		buttons.add_child(Kit.button("Rosemere", _choose("rosemere"), 250))
 		buttons.add_child(Kit.button("How to play", _choose("help"), 250))
 		for b in buttons.get_children():
 			b.custom_minimum_size.y = 56
@@ -374,16 +386,94 @@ func _title_screen() -> void:
 		match await chosen:
 			"continue":
 				run = saved
-				return
+				return "continue"
 			"new":
-				run = RunState.new_run()
-				_place.go("valley")
-				for i in Story.INTRO.size():
-					await _intro_page(Story.INTRO[i])
-				return
+				return "new"
+			"rosemere":
+				await _rosemere_screen()
 			"help":
 				await _story(HOW_TO, "How to play", "icons/cards", "Next")
+				await _story(Story.HOW_TO_REACH, "Who they used to be", "items/grave_lantern", "Next")
 				await _choice_page(Story.INTRO[-1]["text"], "How to play", "Got it")
+	return ""
+
+
+# ------------------------------------------------------------------ Rosemere
+
+## A new campaign, up to its first map: the story, the gate, and whatever the gifts ask for.
+func _begin() -> void:
+	# Anybody who has got this far before has seen the story.
+	var seen := kingdom.home_count() > 0 or not kingdom.endings.is_empty() or not kingdom.echoes.is_empty()
+	if not seen or await _again_page():
+		_place.go("valley")
+		for page in Story.INTRO:
+			await _intro_page(page)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var neighbours := kingdom.at_the_gate(rng)
+	var echo := kingdom.echo_offer(rng)
+	var taken := []
+	if not neighbours.is_empty() or echo != "":
+		taken = await _gate_screen(neighbours, echo)
+	run = RunState.new_run(-1, kingdom)
+	_note_shown()
+	for id in taken:
+		if id == RosemereGate.ECHO:
+			run.apply_ops([["card", echo], ["bound", 1]])
+		else:
+			await _op_screens(run.apply_gift(id))
+
+
+## For somebody who knows the story. Returns whether they want to hear it again.
+func _again_page() -> bool:
+	_place.go(Rosemere.light(kingdom.awake_count(), kingdom.total()))
+	return await _story(Story.AGAIN_TEXT, Story.AGAIN_TITLE, "people/princess", "Skip the story", "page", "Hear it again") == false
+
+
+func _gate_screen(neighbours: Array, echo: String) -> Array:
+	_new_screen()
+	_place.go(Rosemere.light(kingdom.awake_count(), kingdom.total()))
+	Sfx.play("whoosh")
+	var gate := RosemereGate.new().setup(neighbours, echo)
+	gate.set_out.connect(func(taken): chosen.emit(taken))
+	_host.add_child(gate)
+	_settings_corner()
+	return await chosen
+
+
+## Rosemere as it is, from the title screen.
+func _rosemere_screen() -> void:
+	var town := _open_town([])
+	town.buttons.add_child(Kit.button("Back", _choose(true), 180, "back"))
+	await chosen
+
+
+## Rosemere after a campaign: whoever came home lights up. Returns whether to set out again at once.
+func _homecoming() -> bool:
+	var town := _open_town(kingdom.news)
+	# Lambdas here belong to the screen, so nothing happens once it has gone.
+	town.told.connect(func():
+		_place.go(town.light_now())
+		Kit.clear(town.buttons)
+		town.buttons.add_child(Kit.button("Set out again", _choose(true), 180, "confirm"))
+		town.buttons.add_child(Kit.button("Title screen", _choose(false), 180, "back"))
+		# The first of a double tap may have been for the button that was here.
+		town.buttons.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		town.create_tween().tween_callback(func(): town.buttons.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED).set_delay(0.35))
+	if not kingdom.news.is_empty():
+		town.buttons.add_child(Kit.button("Show them all", town.hurry, 180))
+	town.tell()
+	return await chosen
+
+
+func _open_town(news: Array) -> Rosemere:
+	_new_screen()
+	Sfx.play("page")
+	var town := Rosemere.new().setup(kingdom, news)
+	_place.go(town.light_now())
+	_host.add_child(town)
+	_settings_corner()
+	return town
 
 
 func _intro_page(page: Dictionary) -> void:
@@ -504,8 +594,8 @@ func _stand(on: Control, id: String, feet: Vector2, big: float) -> void:
 
 
 ## One page of story. With no picture, the party stands beside the text. With NO_ART the place itself is
-## the picture, and the page keeps to the right of it.
-func _story(text: String, title: String, art := "", button := "Continue", sound := "page") -> void:
+## the picture, and the page keeps to the right of it. `other` is a second button, and only that one returns false.
+func _story(text: String, title: String, art := "", button := "Continue", sound := "page", other := "") -> bool:
 	_new_screen()
 	Sfx.play(sound)
 	var center := CenterContainer.new()
@@ -534,9 +624,13 @@ func _story(text: String, title: String, art := "", button := "Continue", sound 
 	Motion.enter(p, 0.0, Vector2(0, 26), 0.97)
 	var b := Kit.button(button, _choose(true), 200)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(b)
+	var row := Kit.hbox(14)
+	row.add_child(b)
+	if other != "":
+		row.add_child(Kit.button(other, _choose(false), 200))
+	v.add_child(row)
 	_settings_corner()
-	await chosen
+	return await chosen
 
 
 # ------------------------------------------------------------------ map
@@ -551,8 +645,13 @@ func _map_screen() -> int:
 
 # ------------------------------------------------------------------ after a fight
 
+## Whether releasing somebody who can't be reached in a fight wakes them all the same.
+func _wakes_anyway(foe_id: String, person: Dictionary) -> bool:
+	return not person.is_empty() and not PeopleLibrary.can_be_reached(foe_id)
+
+
 ## Returns "release", or the id of the Echo to keep.
-func _spirit_screen(foe_id: String, earned: int) -> String:
+func _spirit_screen(foe_id: String, earned: int, person := {}, reached := false) -> String:
 	var foe: Dictionary = FoeLibrary.FOES[foe_id]
 	var content := _frame()
 	var sheet := Kit.panel(Kit.FRAME, 14)
@@ -565,19 +664,28 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	top.add_child(ghost)
 	var v := Kit.vbox(8, true)
 	top.add_child(v)
-	v.add_child(Kit.label("%s fell still, and you found %d silver." % [foe["name"], earned], 18, Kit.DIM))
-	v.add_child(Kit.prose(foe["memory"], 22, 720))
+	v.add_child(Kit.label("%s fell still, and you found %d silver.%s" % [foe["name"], earned, " You had reached %s." % person["name"] if reached else ""], 18, Kit.DIM))
+	var memory: String = person.get("memory", foe["memory"])
+	v.add_child(Kit.prose(memory, 22 if memory.length() < 230 else 20, 760))
 	var options := Kit.hbox(24, true)
 	content.add_child(options)
 	var release := Kit.vbox(10, true)
 	options.add_child(release)
 	var glow := "She shines brighter: +1 Block when she helps." if (run.released + 1) % Princess.SPIRITS_PER_BLOCK == 0 and Princess.brightness(run.released) < Princess.BRIGHTEST \
 		else "She shines a little brighter."
-	release.add_child(Kit.choice("Release", "Give the light back, so that they can wake up when the grief ends. Everyone heals %d, you choose a card for one of your heroes, and the last fight will be easier.\n\nThe princess smiles. %s" % [RunState.RELEASE_HEAL, glow],
+	var state := "" if person.is_empty() else kingdom.state(person["id"])
+	var home := Story.RELEASE_NOBODY
+	if state == "awake":
+		home = Story.RELEASE_AWAKE
+	elif state != "" and (reached or _wakes_anyway(foe_id, person)):
+		home = Story.RELEASE_WAKES.format({"who": person["name"]})
+	elif state != "":
+		home = Story.RELEASE_STILL_ASLEEP if state == "asleep" else Story.RELEASE_ASLEEP
+	release.add_child(Kit.choice("Release", "%s\n\nEveryone heals %d, you choose a card for one of your heroes, and the last fight will be easier. The princess smiles. %s" % [home, RunState.RELEASE_HEAL, glow],
 		_choose("release"), 400, true, "release"))
 	var bind := Kit.vbox(6)
 	options.add_child(bind)
-	bind.add_child(Kit.painted("Or Bind it: keep the light as an Echo, a card that anybody can play.\nThey stay Hollowed, and the last fight will be harder.", 19, Kit.SUNNY))
+	bind.add_child(Kit.painted(Story.BIND.format({"home": Story.BIND_NOBODY if state == "" else (Story.BIND_AWAY if state == "away" else Story.BIND_HOME)}), 19, Kit.SUNNY))
 	var echoes := Kit.hbox(16, true)
 	bind.add_child(echoes)
 	for id in foe["echoes"]:
@@ -590,8 +698,11 @@ func _spirit_screen(foe_id: String, earned: int) -> String:
 	return await chosen
 
 
-func _card_reward(text: String, choices: Array) -> void:
+## `awake` is whoever has just woken up at home, or "".
+func _card_reward(text: String, choices: Array, awake := "") -> void:
 	var content := _frame()
+	if awake != "":
+		content.add_child(Painting.new().setup(awake, 112))
 	content.add_child(Kit.painted(text, 26))
 	var row := Kit.hbox(26, true)
 	content.add_child(row)
@@ -861,10 +972,18 @@ func _event_screen(id: String) -> void:
 	var option: Dictionary = await chosen
 	var screens := run.apply_ops(option["ops"])
 	await _tale_result(event["name"], art, option["result"])
+	await _op_screens(screens)
+
+
+## The screens that RunState.apply_ops() and apply_gift() ask for.
+func _op_screens(screens: Array) -> void:
 	for s in screens:
 		match s:
 			"pick_upgrade": await _pick_upgrade(false)
 			"pick_remove": await _pick_remove(false)
+			"pick_copy": await _pick_copy()
+			"pick_trade": await _pick_trade()
+			"pick_item": await _item_screen()
 			"rare_reward": await _card_reward("Choose a rare card.", run.card_choices(true))
 			"trait": await _trait_screen()
 
@@ -878,10 +997,12 @@ func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	var h := Kit.hbox(36, true)
 	sheet.add_child(h)
 	h.add_child(Kit.illustration(art, 240))
-	var v := Kit.vbox(4, true)
+	var v := Kit.vbox(7, true)
 	h.add_child(v)
 	v.add_child(Kit.title(title, 30, true))
-	var words := Kit.prose(text, 18, 700)
+	# Half a line between paragraphs, not a whole one: three choices have to fit under them.
+	var words := Kit.prose(text.replace("\n\n", "\n"), 18, 700)
+	words.add_theme_constant_override("paragraph_spacing", 9)
 	v.add_child(words)
 	Motion.write_out(words)
 	return v
@@ -914,6 +1035,26 @@ func _pick_remove(can_cancel: bool) -> bool:
 		Sfx.play("card_remove")
 		run.remove_card(pick)
 	return pick >= 0
+
+
+func _pick_copy() -> void:
+	var pick: int = await _pick_card("Choose a card to copy.", run.copyable(), false, false)
+	Sfx.play("card_gain")
+	run.copy_card(pick)
+
+
+func _pick_trade() -> void:
+	var pick: int = await _pick_card("Choose a card to trade. You get another of the same hero's.", run.tradable(), false, false)
+	var old := run.card(pick)
+	run.trade_card(pick)
+	var content := _frame()
+	content.add_child(Kit.painted("You gave away %s, and this is what you got." % old.name, 26))
+	var row := Kit.hbox(0, true)
+	content.add_child(row)
+	row.add_child(CardView.new().setup(run.card(pick)))
+	content.add_child(Kit.button("Continue", _choose(true), 170))
+	Sfx.play("card_gain")
+	await chosen
 
 
 ## Shows deck cards by index and returns the one picked, or -1.

@@ -18,6 +18,11 @@ const MAX_HAND := 10
 ## With somebody down, every turn starts with a card that can be played, unless this many Forgotten are in
 ## the hand. GUESS: three of the five cards drawn.
 const FORGOTTEN_LIMIT := 3
+## What it takes to reach somebody, and what it does to them. GUESS: both.
+const REACH_COST := 1
+const REACH_WEAKEN := 2
+## What a foe who has been reached does with the move they were about to make.
+const STILL := {"name": "Standing Still", "acts": []}
 
 var party: Array[Unit] = []
 var enemy: Unit
@@ -47,13 +52,31 @@ var used_this_fight := {}
 var light: Array = []
 var light_stage := 0
 var light_used := false
+## Who the foe used to be, an entry from PeopleLibrary, or {} if there is nobody to find out about.
+var person := {}
+## Whether the player has reached them, by doing the right thing for who they are.
+var reached := false
+## How the foe felt when the fight started: "" or a key of FoeLibrary.MOODS.
+var mood := ""
+## What the party has noticed so far: {"line", "by": the hero who saw it, or ""}.
+var clues: Array = []
+## How many clues are seen as the fight starts.
+var first_clues := 1
+## Clues still to come, {"eye", "line"}, the next one first.
+var _unseen: Array = []
+## This fight's order of the four things to try, as places in PeopleLibrary.people(), and those that were wrong.
+var _acts: Array = []
+var _wrong: Array = []
+var _tried_this_turn := false
+## True once they are reached, until the move they would have made has passed.
+var _still := false
 var rng := RandomNumberGenerator.new()
 ## Which of the card's effects is happening now, or -1. Only the previews look at it.
 var _doing := -1
 
 
-## `p_foe` is an entry from FoeLibrary.
-func setup(p_party: Array[Unit], deck: Array[CardDef], p_foe: Dictionary, seed_value: int = -1) -> void:
+## `p_foe` is an entry from FoeLibrary, `p_person` one from PeopleLibrary, and `p_mood` a key of FoeLibrary.MOODS.
+func setup(p_party: Array[Unit], deck: Array[CardDef], p_foe: Dictionary, seed_value: int = -1, p_person := {}, p_mood := "") -> void:
 	party = p_party
 	foe = p_foe
 	enemy = Unit.new(foe["id"], foe["name"], foe["hp"])
@@ -64,6 +87,8 @@ func setup(p_party: Array[Unit], deck: Array[CardDef], p_foe: Dictionary, seed_v
 		rng.randomize()
 	draw_pile = deck.duplicate()
 	_shuffle(draw_pile)
+	_set_mood(p_mood)
+	_set_person(p_person)
 
 
 func start() -> void:
@@ -98,7 +123,7 @@ func most_hurt() -> Unit:
 
 
 func current_intent() -> Dictionary:
-	return enemy_pattern[intent_index]
+	return STILL if _still else enemy_pattern[intent_index]
 
 
 ## The attack inside the current intent, or {} if it has none.
@@ -198,6 +223,8 @@ func play_card(hand_index: int, target_id: String = "") -> bool:
 		if _check_end():
 			break
 	_doing = -1
+	if owner != null and phase == Phase.PLAYER_TURN:
+		_look_closely(owner.id) # once the card is done, so that the blows still follow it on the screen
 	last_owner_id = card.owner_id
 	if not card.fades:
 		discard_pile.append(card)
@@ -222,6 +249,101 @@ func call_light() -> bool:
 		_apply_effect(null, effect, null)
 	changed.emit()
 	return true
+
+
+# ---------------------------------------------------------------- who they were
+
+## The four things to try, in this fight's order, as {"index", "act", "tried"}. "tried" ones were wrong.
+## [] if this foe can't be reached.
+func reach_options() -> Array:
+	var people := PeopleLibrary.people(foe["id"])
+	return range(_acts.size()).map(func(i): return {"index": i, "act": people[_acts[i]]["act"], "tried": i in _wrong})
+
+
+## "" if the player can try to reach them now, otherwise the reason.
+func why_cant_reach() -> String:
+	if _acts.is_empty():
+		return "Nobody to reach"
+	if reached:
+		return "You have reached them"
+	if phase != Phase.PLAYER_TURN:
+		return "Not your turn"
+	if _tried_this_turn:
+		return "Only once a turn"
+	if energy < REACH_COST:
+		return "Not enough energy"
+	return ""
+
+
+## Tries one of reach_options(). Returns whether it was the right one.
+func reach(index: int) -> bool:
+	if why_cant_reach() != "" or index < 0 or index >= _acts.size() or index in _wrong:
+		return false
+	var act: Dictionary = PeopleLibrary.people(foe["id"])[_acts[index]]
+	energy -= REACH_COST
+	_tried_this_turn = true
+	_log("%s." % act["act"])
+	if act["id"] == person["id"]:
+		reached = true
+		_still = true
+		enemy.weakened += REACH_WEAKEN
+		_log("  %s" % act["woke"])
+		_tell("reached", {"act": act["act"], "line": act["woke"]})
+	else:
+		_wrong.append(index)
+		enemy.strength += 1
+		_log("  That was not it. Its hits now deal %+d." % enemy.strength)
+		_tell("not_reached", {"act": act["act"]})
+	changed.emit()
+	return reached
+
+
+func _set_mood(id: String) -> void:
+	mood = id
+	var how: Dictionary = FoeLibrary.MOODS.get(id, {})
+	enemy.max_hp = roundi(enemy.max_hp * how.get("hp", 1.0))
+	enemy.hp = enemy.max_hp
+	enemy.strength += how.get("strength", 0)
+	enemy.block += roundi(enemy.max_hp * how.get("block", 0.0))
+	if how.get("ahead", false):
+		intent_index = rng.randi_range(1, enemy_pattern.size() - 1)
+
+
+## Settles what will be seen and in what order, so that nothing about it is left to chance later on.
+func _set_person(p: Dictionary) -> void:
+	person = p
+	if person.is_empty() or not PeopleLibrary.can_be_reached(foe["id"]):
+		return
+	var people := PeopleLibrary.people(foe["id"])
+	var who := people.find_custom(func(other): return other["id"] == person["id"])
+	if who < 0:
+		return
+	var details: Array = PeopleLibrary.FOES[foe["id"]]["details"]
+	for i in details.size():
+		var lines: Array = details[i]["lines"][PeopleLibrary.ANSWERS[who][i]]
+		_unseen.append({"eye": details[i]["eye"], "line": lines[rng.randi_range(0, lines.size() - 1)]})
+	_shuffle(_unseen)
+	_acts = range(people.size())
+	_shuffle(_acts)
+
+
+## `by` is the hero who noticed it, or "" if it was there for anyone to see. There is nothing
+## more to find out about somebody who has been reached.
+func _notice(at: int, by := "") -> void:
+	if reached or at >= _unseen.size():
+		return
+	var clue := {"line": _unseen.pop_at(at)["line"], "by": by}
+	clues.append(clue)
+	_log("  %s" % clue["line"])
+	_tell("clue", clue.duplicate())
+
+
+## Everybody notices one kind of thing sooner than the others do.
+func _look_closely(id: String) -> void:
+	for i in _unseen.size():
+		if _unseen[i]["eye"] == PeopleLibrary.EYES.get(id, ""):
+			_notice(i, id)
+			return
 
 
 # ---------------------------------------------------------------- previews
@@ -308,9 +430,11 @@ func _copy() -> CombatState:
 		c.party.append(u.copy())
 	c.enemy = enemy.copy()
 	for key in ["foe", "enemy_pattern", "second_phase", "intent_index", "intent_target_id", "energy", "turn", "phase",
-			"last_owner_id", "attacked_this_turn", "light", "light_stage", "light_used"]:
+			"last_owner_id", "attacked_this_turn", "light", "light_stage", "light_used", "person", "reached", "mood",
+			"first_clues", "_tried_this_turn", "_still"]:
 		c.set(key, get(key))
-	for key in ["draw_pile", "hand", "discard_pile", "singers", "played", "used_this_turn", "used_this_fight"]:
+	for key in ["draw_pile", "hand", "discard_pile", "singers", "played", "used_this_turn", "used_this_fight",
+			"clues", "_unseen", "_acts", "_wrong"]: # what the copy notices, the real fight has still to notice
 		c.set(key, get(key).duplicate())
 	c.rng.state = rng.state
 	return c
@@ -360,6 +484,7 @@ func end_turn() -> void:
 	if _check_end():
 		changed.emit()
 		return
+	_still = false
 	intent_index = (intent_index + 1) % enemy_pattern.size()
 	_maybe_change_phase()
 	_reveal_intent()
@@ -374,11 +499,14 @@ func _start_player_turn() -> void:
 	energy = MAX_ENERGY
 	last_owner_id = ""
 	attacked_this_turn = false
+	_tried_this_turn = false
 	singers.clear()
 	used_this_turn.clear()
 	for u in party:
 		u.block = 0
 		u.riposte = 0
+	for i in first_clues if turn == 1 else 1:
+		_notice(0)
 	_draw(HAND_SIZE)
 	_start_of_turn_traits()
 	_save_dead_hand()
@@ -492,7 +620,7 @@ func _reveal_intent() -> void:
 func _enemy_act() -> void:
 	var intent := current_intent()
 	var aimed := threatened_member()
-	_log("%s uses %s." % [enemy.display_name, intent["name"]])
+	_log("%s does nothing." % enemy.display_name if _still else "%s uses %s." % [enemy.display_name, intent["name"]])
 	_tell("intent", {"name": intent["name"], "attacks": not intent_attack().is_empty()})
 	for act in intent["acts"]:
 		var amount := int(act.get("amount", 0))

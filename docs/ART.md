@@ -26,6 +26,7 @@ anything from any film or game.
 | `archive` | Act 2 | Green light through tall windows, over water |
 | `crown` | Act 3 | Sunset over the city |
 | `rite` | The last fight, the bad ending | Moonlit violet |
+| `rosemere_night`, `_dusk`, `_dawn` | Between campaigns | The castle terrace, brighter as people wake |
 | `camp` | Campfires | Night, lit warm from below |
 
 ## Characters
@@ -114,6 +115,10 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 - Every card has its own painting, `assets/cards/<card id>.webp`. `card_art.py` cuts them from 13 sheets of nine
   (`pictures/cards/`), and `CLOSER` there zooms in on some. A new card needs one, or the rules tests fail.
 - The hound came back grey on sheet 62, so it was dyed brown and white to match the one you fight.
+- Everyone who was Hollowed is painted once more, awake at home: `assets/people/<person>.webp`, and closer up in
+  `faces/`. `people_art.py` cuts both from four sheets of nine (`pictures/people/`, 66 to 69), and says where each
+  face is. The last two scenes are for anybody asleep and anybody still away. A new person needs one, or the rules
+  tests fail. `Painting` puts the wooden frame round them.
 - Every card uses the same painted frame, dyed in its owner's colour (`MEMBERS` in `ui.py`).
 - Icons are cut from two sheets, like the items.
 - Panels and cards are cream paper with brown ink. On paper use the ink colours in `kit.gd` (`TEXT`, `GOLD`,
@@ -125,5 +130,6 @@ a soft bloom, slightly darker corners and a trace of paper. Keep it subtle so te
 ## Repainting
 
 `python3 tools/paint/build.py` rebuilds everything from the paintings in a few minutes. Add names to do less:
-`build.py mender`, `build.py fields`, `build.py fx`, `build.py ui`, `build.py things` (icons and items). It needs
+`build.py mender`, `build.py fields`, `build.py fx`, `build.py ui`, `build.py things` (icons and items),
+`build.py people`. It needs
 `skia-python`, `numpy`, `scipy`, `scikit-image` and `Pillow`. Godot reimports the results.

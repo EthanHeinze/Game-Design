@@ -12,11 +12,20 @@ signal foe_moving(move: String)
 signal item_used(holder: String, item: String)
 ## Everything queued before the matching sync() call has been shown.
 signal synced(what: String)
+## A clue has just been seen. It is written near the foe for `time` seconds.
+signal clue_seen(clue: Dictionary, time: float)
+## The foe has just been reached, or an act turned out to be wrong.
+signal foe_reached
+signal foe_not_reached
 signal drained
 
 const FX_SIZE := 270.0
 const FX_FRAME := 240
 const FX_FPS := 36.0
+## Where words are written beside the foe: how wide, how far left of its middle, and how far below its top their middle is.
+const WORDS_WIDE := 218
+const WORDS_AWAY := 206.0
+const WORDS_DOWN := 112.0
 
 ## How each member attacks. "move" is dash, hop or cast (stays put and throws "bolt").
 const HERO_STYLE := {
@@ -82,11 +91,15 @@ var princess: Actor
 
 var _queue: Array[Dictionary] = []
 var _playing := false
+var _begun := false
 var _attacker: Actor
 var _style := {}
 var _swing := 0
 var _foe_down := false
 var _foe_gone := false
+## The last thing written beside the foe, and the light on a foe who has been reached.
+var _words: Control
+var _warmth: TextureRect
 
 
 ## `p_stage` is what shakes on heavy hits.
@@ -121,6 +134,9 @@ func has_more() -> bool:
 
 
 func _run() -> void:
+	if not _begun:
+		_begun = true
+		await _wait(0.4) # let everybody walk on
 	while not _queue.is_empty():
 		var e: Dictionary = _queue.pop_front()
 		match e["type"]:
@@ -135,6 +151,9 @@ func _run() -> void:
 			"burned": await _on_burned(e)
 			"effect": await _on_effect(e)
 			"rage": await _on_rage(e)
+			"clue": await _on_clue(e)
+			"reached": await _on_reached(e)
+			"not_reached": await _on_not_reached(e)
 			"sync":
 				await _send_home()
 				if _foe_down and not _foe_gone:
@@ -340,6 +359,10 @@ func _on_intent(e: Dictionary) -> void:
 	_swing = 0
 	_style = FOE_STYLE[foe_id]
 	_attacker = foe
+	if e["name"] == CombatState.STILL["name"]:
+		foe_moving.emit(e["name"])
+		await _wait(0.7) # long enough to see that nothing is coming
+		return
 	foe.z_index = 5
 	foe.set_pose("windup")
 	foe.shiver(_beat(0.3), 3.0 if _style.get("heavy", false) else 1.5)
@@ -438,6 +461,141 @@ func _on_rage(e: Dictionary) -> void:
 	foe.set_pose("idle")
 
 
+# ------------------------------------------------------------------ who they were
+
+## Something to notice about the foe. The blows go on while it is read.
+func _on_clue(e: Dictionary) -> void:
+	if _attacker == foe:
+		await _send_home()
+	var time: float = (1.8 + e["line"].length() * 0.022) / Settings.SPEEDS[Settings.speed]
+	var v := _write(e["line"], Kit.CREAM, 18, time)
+	if e["by"] != "":
+		var row := Kit.hbox(6, true)
+		row.add_child(ClueFace.new().setup(e["by"], 34))
+		var who := Kit.painted(ClueFace.saw(e["by"]), 17, PartyLibrary.MEMBERS[e["by"]]["color"].lerp(Color.WHITE, 0.45))
+		row.add_child(who)
+		v.add_child(row)
+		v.move_child(row, 0)
+	Sfx.play("page")
+	clue_seen.emit(e, time)
+	# Two at once are read one after the other.
+	await _wait(time if _next_is("clue", []) else 0.35)
+
+
+## They come back to themselves. No blow and no flash: a warm light finds them, and stays.
+func _on_reached(e: Dictionary) -> void:
+	await _send_home()
+	await _say_act(e["act"], false)
+	foe.set_pose("idle")
+	_warm()
+	Sfx.play("rest")
+	await _wait(0.45)
+	_land(e)
+	foe_reached.emit()
+	_write(e["line"], Kit.SUNNY, 20, (2.6 + e["line"].length() * 0.026) / Settings.SPEEDS[Settings.speed])
+	for i in 3:
+		_burst("sparkle", foe.body_center() + Vector2([-50, 46, 0][i], [10, -30, -70][i]), false, i == 0)
+		await _wait(0.3)
+	await _wait(0.5)
+
+
+## It doesn't know what that was for, and it hits a little harder.
+func _on_not_reached(e: Dictionary) -> void:
+	await _send_home()
+	await _say_act(e["act"], true)
+	foe.stretch(Vector2(1.05, 0.95))
+	foe.shiver(_beat(0.3), 2.5)
+	Sfx.play("card_cancel")
+	await _wait(0.25)
+	_land(e)
+	foe_not_reached.emit()
+	_burst("buff", foe.body_center() + Vector2(0, -6))
+	_number("+1 Strength", foe, Kit.CORAL, 32, 1.2)
+	await _wait(0.5)
+
+
+## What the party does, written over the foe's head. If it was wrong, it is crossed out.
+func _say_act(act: String, wrong: bool) -> void:
+	hush()
+	var l := Kit.painted(act, 21)
+	add_child(l)
+	l.reset_size()
+	var middle := foe.global_position.x + foe.size.x / 2
+	l.position = Vector2(clampf(middle - l.size.x / 2, 0.0, 1268.0 - l.size.x), foe.global_position.y - 2)
+	Motion.enter(l, 0.0, Vector2(-26, 0))
+	Sfx.play_varied("cast")
+	await _wait(0.75)
+	if wrong:
+		var line := ColorRect.new()
+		line.color = Color(Kit.DANGER.lightened(0.15))
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.position = Vector2(-6, l.size.y / 2)
+		line.size = Vector2(0, 4)
+		l.add_child(line)
+		line.create_tween().tween_property(line, "size:x", l.size.x + 12, _beat(0.2)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		await _wait(0.2)
+	l.create_tween().tween_callback(_dismiss.bind(l, 0.3)).set_delay(_beat(0.9 if wrong else 0.35))
+
+
+## Writes a few lines on the scenery beside the foe, for `time` seconds. They take the place of the last ones.
+func _write(text: String, color: Color, font_size: int, time: float) -> VBoxContainer:
+	hush()
+	var v := Kit.vbox(0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := Kit.outlined(Kit.prose(text, font_size, WORDS_WIDE, color, true), 7)
+	v.add_child(l)
+	add_child(v)
+	v.z_index = 1
+	v.position.x = foe.global_position.x + foe.size.x / 2 - WORDS_AWAY - WORDS_WIDE / 2.0
+	var center := func(): v.position.y = foe.global_position.y + WORDS_DOWN - v.size.y / 2
+	v.resized.connect(center) # lines are counted later
+	center.call()
+	Motion.enter(v, 0.0, Vector2(18, 0))
+	v.create_tween().tween_callback(_dismiss.bind(v, 0.4)).set_delay(time)
+	_words = v
+	return v
+
+
+## Takes away whatever is written beside the foe.
+func hush() -> void:
+	if is_instance_valid(_words):
+		_dismiss(_words, 0.12)
+
+
+func _dismiss(c: Control, time: float) -> void:
+	if not c.has_meta("going"):
+		c.set_meta("going", true)
+		Motion.fade_out(c, time).finished.connect(c.queue_free)
+
+
+## The light that stays on them from now on, wherever they go.
+func _warm() -> void:
+	foe.lit_by(Color(1.0, 0.82, 0.45), 0.5, 2.4)
+	foe.create_tween().tween_method(foe.tint, Color.WHITE, Color(1.18, 1.06, 0.86), 1.4)
+	_warmth = TextureRect.new()
+	_warmth.texture = preload("res://assets/ui/glow.png")
+	_warmth.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_warmth.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_warmth.show_behind_parent = true
+	_warmth.material = CanvasItemMaterial.new()
+	_warmth.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_warmth.size = Vector2(430, 460)
+	_warmth.modulate = Color(1.0, 0.76, 0.38, 0.0)
+	foe.add_child(_warmth)
+	foe.move_child(_warmth, 0)
+	_follow_foe()
+	_warmth.create_tween().tween_property(_warmth, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
+
+
+func _follow_foe() -> void:
+	_warmth.global_position = foe.body_center() - _warmth.size / 2
+
+
+func _process(_delta: float) -> void:
+	if _warmth != null:
+		_follow_foe()
+
+
 # ------------------------------------------------------------------ everything else
 
 func _on_effect(e: Dictionary) -> void:
@@ -489,6 +647,8 @@ func _send_home() -> void:
 
 func _win() -> void:
 	_foe_gone = true
+	if _warmth != null:
+		Motion.fade_out(_warmth, 0.7)
 	Sfx.play("foe_defeat")
 	_burst("impact_arcane", foe.body_center(), false, false)
 	for i in 4:

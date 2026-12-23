@@ -12,6 +12,9 @@ func _initialize() -> void:
 		out = args[0]
 	var backup := RunState.load_run()
 	RunState.delete_save()
+	# The real Rosemere is left alone.
+	Kingdom.path = "user://screenshot_kingdom.save"
+	forget_kingdom()
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await shot("01_title")
@@ -143,6 +146,7 @@ func _initialize() -> void:
 	await create_timer(0.75).timeout
 	root.get_texture().get_image().save_png("%s/23_odile_attacks.png" % out)
 	await create_timer(3.0).timeout
+	await town()
 	run.deck.clear()
 	for id in CardLibrary.CARDS:
 		run.add_card(id, id != "forgotten")
@@ -152,7 +156,58 @@ func _initialize() -> void:
 	RunState.delete_save()
 	if backup != null:
 		backup.save()
+	forget_kingdom()
 	quit()
+
+
+func forget_kingdom() -> void:
+	for file in [Kingdom.path, Kingdom.path + ".tmp"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+
+## Rosemere with some of them home, the first few of those awake.
+func kingdom(home: int, awake: int) -> Kingdom:
+	forget_kingdom()
+	var k := Kingdom.new()
+	var everybody := PeopleLibrary.everybody()
+	for i in home:
+		var p: Dictionary = everybody[(i * 7) % everybody.size()]
+		k.welcome(p["foe"], p["person"]["id"], i < awake)
+	return k
+
+
+## Everything between campaigns, and a spirit both reached and not.
+func town() -> void:
+	for at in [[0, 0, "40_rosemere_empty"], [9, 4, "41_rosemere_night"], [18, 14, "42_rosemere_dusk"], [34, 32, "43_rosemere_dawn"]]:
+		main.kingdom = kingdom(at[0], at[1])
+		main._rosemere_screen()
+		await shot(at[2])
+	main._host.get_child(0)._lanterns["tom"].pressed.emit()
+	await shot("44_rosemere_slip")
+	main.kingdom = kingdom(12, 9)
+	main.kingdom.begin_campaign()
+	main.kingdom.welcome("hound", "nipper", true)
+	main.kingdom.welcome("paper_moth", "ned", false)
+	main._homecoming()
+	await create_timer(0.8).timeout
+	await shot("45_homecoming")
+	main._host.get_child(0).hurry()
+	await shot("46_homecoming_done")
+	main.kingdom = kingdom(28, 24)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	main._gate_screen(main.kingdom.at_the_gate(rng), "echo_bellringer")
+	await shot("47_gate")
+	main._again_page()
+	await shot("48_again")
+	main.kingdom = kingdom(0, 0)
+	main._spirit_screen("scarecrow", 22, PeopleLibrary.person("scarecrow", "tom"), true)
+	await shot("49_spirit_reached")
+	main._spirit_screen("executioner", 22, PeopleLibrary.person("executioner", "stephen"), false)
+	await shot("50_spirit_not_reached")
+	main._event_screen("book_raft")
+	await shot("51_three_options")
 
 
 func fight_ui() -> CombatUI:

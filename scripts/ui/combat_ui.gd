@@ -7,6 +7,8 @@ signal finished(won: bool)
 
 const FOE_COLOR := Color(0.66, 0.38, 0.86)
 const HAND_WIDTH := 940
+const REACH_WIDE := 100
+const REACHED := "You have reached them. Send their light home, and they will wake up there."
 const DEAL_GAP := 0.06
 ## While an ally is being chosen, a shade falls over everything but the allies and the card.
 const SHADE_Z := 20
@@ -62,6 +64,21 @@ var _question_hint: Label
 var _shade_moving: Tween
 ## The ally under the pointer while choosing, by id.
 var _pointed_ally := ""
+## Finding out who the foe was. `_seen` holds the clues shown so far, which lags the rules like `_shown`.
+var _slip: ClueSlip
+var _seen := []
+var _reach_box: Control
+var _reach_button: Button
+var _reach_note: Label
+var _chooser: ClueChooser
+var _enemy_side: Control
+var _enemy_plate: PanelContainer
+var _star: Button
+## True from the right answer until it has been acted out. The old move stays on show until then.
+var _waking := false
+## What a tap on the enemy's plate has just explained, shown in place of its status.
+var _told := ""
+var _telling: Tween
 
 
 func start(p_combat: CombatState) -> void:
@@ -87,6 +104,8 @@ func _enter() -> void:
 # ------------------------------------------------------------------ layout
 
 func _build_layout() -> void:
+	_slip = ClueSlip.new().setup(combat.party.size() > 3)
+	add_child(_slip) # first, so that everybody is in front of it
 	var root := Kit.vbox(8)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -103,7 +122,9 @@ func _build_layout() -> void:
 		_shown[u.id] = u.copy()
 		_party_box.add_child(_build_plate(u))
 	field.add_child(Kit.spacer())
-	field.add_child(_build_enemy())
+	field.add_child(_build_reach())
+	_enemy_side = _build_enemy()
+	field.add_child(_enemy_side)
 
 	var low := Kit.hbox(12)
 	root.add_child(low)
@@ -162,7 +183,12 @@ func _build_layout() -> void:
 		_refresh_units())
 	_animator.synced.connect(_on_synced)
 	_animator.item_used.connect(func(holder, item): Motion.pop(_plates[holder]["items"][item], 1.6))
+	_animator.clue_seen.connect(_on_clue_seen)
+	_animator.foe_reached.connect(_on_foe_reached)
+	_animator.foe_not_reached.connect(func(): Motion.pop(_enemy_status, 1.2))
 	_animator.foe_moving.connect(func(move):
+		if move == CombatState.STILL["name"]:
+			return
 		_intent_name.text = "%s!" % move
 		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
 		Motion.pop(_intent_panel, 1.1))
@@ -205,6 +231,7 @@ func _refresh_question() -> void:
 	var kind := _help_kind()
 	var on := kind != ""
 	_piles_label.visible = not on
+	_slip.put_away(on or is_instance_valid(_chooser))
 	if on:
 		_question.text = HELP[kind][0]
 		_question.add_theme_color_override("font_color", HELP[kind][1])
@@ -244,22 +271,87 @@ func _build_enemy() -> Control:
 	iv.add_child(_intent_sum)
 
 	var headroom := Control.new()
-	headroom.custom_minimum_size.y = 24
+	headroom.custom_minimum_size.y = 6 # no foe fills its box to the top
 	v.add_child(headroom)
 	_enemy_actor = Actor.new().setup(combat.enemy.id, 5)
 	v.add_child(_enemy_actor)
 	var plate := Kit.panel(Kit.PAPER, 8)
 	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(plate)
+	_enemy_plate = plate
 	var inner := Kit.vbox(3)
 	plate.add_child(inner)
 	_enemy_name = Kit.label(combat.enemy.display_name, 20, Kit.TEXT, true)
-	inner.add_child(_enemy_name)
+	var row := Kit.hbox(8, true)
+	inner.add_child(row)
+	row.add_child(_enemy_name)
+	_star = _tag("", REACHED)
+	_star.icon = load("res://assets/icons/star.png")
+	_star.expand_icon = true
+	_star.custom_minimum_size = Vector2(26, 26)
+	_star.visible = combat.reached
+	row.add_child(_star)
+	if combat.mood != "":
+		row.add_child(_tag(FoeLibrary.MOODS[combat.mood]["name"], FoeLibrary.MOODS[combat.mood]["text"]))
 	_enemy_bar = Kit.hp_bar(combat.enemy.hp, combat.enemy.max_hp, FOE_COLOR, 290)
 	inner.add_child(_enemy_bar)
 	_enemy_status = Kit.prose(" ", 17, 290, Kit.BLUE, true)
 	_enemy_status.add_theme_constant_override("line_spacing", -4)
 	inner.add_child(_enemy_status)
+	return v
+
+
+## A word on the enemy's plate that explains itself when it is pointed at, or tapped.
+func _tag(text: String, meaning: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = meaning
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 16)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(state, Kit.ARCANE)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color(Kit.ARCANE, 0.0 if text == "" or state == "focus" else (0.24 if state == "hover" else 0.13))
+		pill.set_corner_radius_all(11)
+		pill.content_margin_left = 0 if text == "" else 9
+		pill.content_margin_right = pill.content_margin_left
+		pill.content_margin_top = 1
+		pill.content_margin_bottom = 2
+		b.add_theme_stylebox_override(state, pill)
+	b.pressed.connect(_tell_about.bind(meaning))
+	return b
+
+
+## Shows what a tag means where the enemy's status is, for as long as it takes to read.
+func _tell_about(meaning: String) -> void:
+	Sfx.play("click")
+	if _telling != null:
+		_telling.kill()
+	_enemy_status.custom_minimum_size.y = _enemy_status.size.y # so that nobody moves
+	_told = meaning
+	_enemy_status.text = meaning
+	_telling = create_tween()
+	_telling.tween_interval(3.0)
+	_telling.tween_callback(func():
+		_told = ""
+		_enemy_status.custom_minimum_size.y = 0
+		_refresh_units())
+
+
+## The way to reach the foe, in the gap between everybody's plates.
+func _build_reach() -> Control:
+	var v := Kit.vbox(0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	_reach_button = Kit.button("Reach them", _open_chooser, REACH_WIDE, "click")
+	_reach_button.add_theme_font_size_override("font_size", 16)
+	Kit.wear(_reach_button, "button", 8)
+	v.add_child(_reach_button)
+	_reach_note = Kit.outlined(Kit.prose("", 15, REACH_WIDE, Kit.SUNNY, true), 6)
+	_reach_note.custom_minimum_size.y = 42
+	v.add_child(_reach_note)
+	_reach_box = v
 	return v
 
 
@@ -445,8 +537,8 @@ func _status_text(u: Unit, spelt_out := false) -> String:
 		bits.append("Block %d" % u.block)
 	if u.taunting:
 		bits.append("Taunt")
-	if u.strength > 0:
-		bits.append("Strength +%d" % u.strength + (" to every hit" if spelt_out else ""))
+	if u.strength != 0:
+		bits.append("Strength %s" % _signed(u.strength) + (" to every hit" if spelt_out else ""))
 	if u.riposte > 0:
 		bits.append("Counter %d" % u.riposte)
 	if u.companion > 0:
@@ -461,6 +553,11 @@ func _status_text(u: Unit, spelt_out := false) -> String:
 	for i in bits.size():
 		bits[i] = bits[i].replace(" ", "\u00a0")
 	return ("   " if spelt_out else "  ").join(bits) if not bits.is_empty() else " "
+
+
+## "+2", or "−2" with a real minus sign.
+func _signed(n: int) -> String:
+	return "%s%d" % ["+" if n >= 0 else "−", absi(n)]
 
 
 func _trait_text(u: Unit) -> String:
@@ -499,19 +596,26 @@ func _on_synced(what: String) -> void:
 func _refresh_units() -> void:
 	var e: Unit = _shown[combat.enemy.id]
 	Kit.set_hp(_enemy_bar, e.hp)
-	_enemy_status.text = _status_text(e, true)
-	_forecast = {}
-	if combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting:
+	var at_once := [e.block, e.strength, e.burn, e.exposed, e.weakened].filter(func(n): return n != 0).size()
+	_enemy_status.text = _status_text(e, at_once < 3) # any more, spelt out, would push the cards down
+	_enemy_plate.tooltip_text = _status_text(e, true).replace("   ", "\n") if at_once >= 3 else ""
+	if not _waking:
+		_forecast = {}
+	if not _waking and combat.phase == CombatState.Phase.PLAYER_TURN and not _enemy_acting:
 		_forecast = combat.preview_turn()
 		if _forecast["enemy"] > 0:
-			_enemy_status.text = ("%s   " % _enemy_status.text).lstrip(" ") + "Loses %d HP when you end the turn" % _forecast["enemy"]
+			_enemy_status.text = ("%s   " % _enemy_status.text).lstrip(" ") + ("Loses %d HP when you end the turn" if at_once < 3 else "Will lose %d HP") % _forecast["enemy"]
+	if _told != "":
+		_enemy_status.text = _told
 	_warn_enemy()
-	if not _enemy_acting:
+	if not _enemy_acting and not _waking:
 		_intent_sum.text = _intent_working()
 		_intent_sum.visible = _intent_sum.text != ""
 		_intent_name.text = "Next: %s" % combat.current_intent()["name"]
 		_intent_name.add_theme_color_override("font_color", Kit.GOLD)
 		_intent_label.text = _intent_text()
+		if combat.current_intent() == CombatState.STILL:
+			_show_still()
 	for u in combat.party:
 		_refresh_plate(u)
 
@@ -533,6 +637,18 @@ func _refresh_controls() -> void:
 	_ask.text = "Resting" if combat.light_used else "Ask for help"
 	_princess.modulate.a = 0.55 if combat.light_used else 1.0
 	_end_turn_button.disabled = _enemy_acting or combat.phase != CombatState.Phase.PLAYER_TURN
+	_refresh_reach()
+
+
+func _refresh_reach() -> void:
+	# It keeps its place when it goes, so that nobody moves.
+	_reach_box.modulate.a = 0.0 if combat.reached or combat.reach_options().is_empty() else 1.0
+	_reach_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if _reach_box.modulate.a == 0.0 else Control.MOUSE_FILTER_STOP
+	var reason := "Not your turn" if _enemy_acting else combat.why_cant_reach()
+	_reach_button.disabled = reason != ""
+	_reach_button.tooltip_text = reason
+	_reach_note.text = "%d Energy" % CombatState.REACH_COST if reason == "" else reason
+	_reach_note.add_theme_color_override("font_color", Kit.SUNNY if reason == "" else Kit.CREAM)
 
 
 func _refresh_hand() -> void:
@@ -632,7 +748,7 @@ func _announce(text: String) -> void:
 	var l := Kit.title(text, 62)
 	_flights.add_child(l)
 	l.size = Vector2(500, 90)
-	l.position = Vector2(size.x / 2 - 250, 90)
+	l.position = Vector2(170, 90) # clear of what has been seen
 	Motion.enter(l, 0.0, Vector2(-120, 0))
 	var tw := l.create_tween()
 	tw.tween_interval(0.65)
@@ -669,8 +785,8 @@ func _intent_working() -> String:
 	if act.is_empty():
 		return ""
 	var bits := PackedStringArray()
-	if combat.enemy.strength > 0:
-		bits.append("+%d Strength" % combat.enemy.strength)
+	if combat.enemy.strength != 0:
+		bits.append("%s Strength" % _signed(combat.enemy.strength))
 	if combat.enemy.weakened > 0:
 		bits.append("−25% Weakened")
 	var aimed := combat.threatened_member()
@@ -682,6 +798,67 @@ func _intent_working() -> String:
 ## The enemy's bar shows what the card under the pointer would take, or else what ending the turn would.
 func _warn_enemy() -> void:
 	Kit.warn_hp(_enemy_bar, _shown[combat.enemy.id].hp, _aimed_damage if _aimed_damage > 0 else _forecast.get("enemy", 0))
+
+
+# ------------------------------------------------------------------ who they were
+
+func _on_clue_seen(clue: Dictionary, time: float) -> void:
+	_seen.append(clue)
+	_slip.add(clue, time)
+	if is_instance_valid(_chooser):
+		_chooser.show_clues(_seen)
+
+
+func _open_chooser() -> void:
+	if _enemy_acting or combat.why_cant_reach() != "" or is_instance_valid(_chooser):
+		return
+	_selected = -1
+	_refresh_controls()
+	_refresh_units()
+	_chooser = ClueChooser.new().setup(combat.reach_options(), _seen, SHADE, SHADE_Z)
+	_chooser.picked.connect(_on_act_picked)
+	_chooser.closed.connect(_on_chooser_closed)
+	add_child(_chooser)
+	_slip.put_away(true) # it is all on the sheet
+	_animator.hush()
+	_enemy_side.z_index = SHADE_Z + 1 # they are who this is about
+
+
+func _on_chooser_closed() -> void:
+	_enemy_side.z_index = 0
+	_slip.put_away(false)
+	_chooser = null
+
+
+func _on_act_picked(index: int) -> void:
+	_on_chooser_closed()
+	if _enemy_acting:
+		return
+	_waking = true
+	_waking = combat.reach(index)
+	_refresh_controls()
+
+
+## What they were about to do fades from the paper, and nothing takes its place.
+func _on_foe_reached() -> void:
+	var words := _intent_name.get_parent() as Control
+	var tw := create_tween()
+	tw.tween_property(words, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		_waking = false
+		_refresh_units()
+		_show_still() # the turn may have been ended already
+		_star.visible = true
+		Motion.pop(_star, 1.8)
+		_enemy_plate.add_theme_stylebox_override("panel", Kit.panel_box(Kit.PAPER_LIT, 8)))
+	tw.tween_property(words, "modulate:a", 1.0, 0.45)
+
+
+func _show_still() -> void:
+	_intent_name.text = "Next: %s" % CombatState.STILL["name"]
+	_intent_name.add_theme_color_override("font_color", Kit.GOLD)
+	_intent_label.text = "Does nothing this turn"
+	_intent_sum.visible = false
 
 
 # ------------------------------------------------------------------ events
@@ -719,8 +896,16 @@ func _on_card_picked(index: int) -> void:
 		_refresh_units()
 
 
+## A right-click or Escape takes back whatever was being chosen. Escape opens the settings only when nothing is.
 func _input(event: InputEvent) -> void:
-	if _selected >= 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+	var back: bool = event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)
+	if not back:
+		return
+	if is_instance_valid(_chooser):
+		get_viewport().set_input_as_handled()
+		Sfx.play("back")
+		_chooser.close()
+	elif _selected >= 0:
 		get_viewport().set_input_as_handled()
 		_on_card_picked(_selected)
 

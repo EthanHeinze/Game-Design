@@ -255,3 +255,47 @@ const EVENT_ART := {
 	"horseshoe_heap": "icons/flame", "beekeeper": "people/warden", "book_raft": "icons/scroll",
 	"clock_room": "icons/gear", "queens_tray": "icons/crown", "treasury": "icons/coins",
 }
+
+
+# ------------------------------------------------------------------ Rosemere, between campaigns
+# Every campaign tells the story from the beginning, but whoever has been freed stays home. STAYS_HOME says so.
+# {who} is a full name and {short} what friends call them.
+
+const STAYS_HOME := "The story will start again from the beginning. But a light that has come home stays home, however the story ends."
+const AGAIN_TITLE := "Once Upon a Time, Again"
+const AGAIN_TEXT := "The story starts again from the beginning. The Queen is grieving, and the princess is far from home.\n\nBut a light that has come home stays home. Everyone you set free is still in Rosemere, and always will be."
+
+const ROSEMERE_EMPTY := "There is a hook here for everyone who was Hollowed. Set them free on the road, and their lanterns will hang here for good."
+const ROSEMERE_HINT := "Choose a lantern to see whose it is."
+const ROSEMERE_FULL := "Everyone is home, and everyone is awake."
+const ROSEMERE_HOOK_NAME := "An empty hook"
+const ROSEMERE_HOOK := "Somebody is still out there on the road. This hook is for their lantern."
+const ROSEMERE_ASLEEP := "The light of {who} is home, but {short} has not woken up yet. If you meet {short} on the road again, and reach them during the fight, they will wake up."
+const ROSEMERE_NO_NEWS := "Nobody new came home this time. The hooks are ready for whenever they do."
+const ROSEMERE_WOKE := "{who} is awake"
+const ROSEMERE_CAME := "{who} is home, but asleep"
+const ROSEMERE_CAME_TEXT := "The lantern is lit, but only just. Somebody still has to reach them."
+
+const GATE_TITLE := "At the Gate"
+const GATE_TEXT := "Your neighbours have come to see you off. Take up to two gifts, or none."
+const GATE_ONE := "A neighbour has come to see you off, and brought you a gift."
+const GATE_ECHO_ONLY := "Nobody is awake to see you off. But Rosemere remembers an Echo."
+const GATE_ECHO_TITLE := "Or take an Echo"
+const GATE_ECHO_ALONE := "Take it with you?"
+const GATE_ECHO_COST := "You start with this card. It counts as binding 1 spirit, so the last fight will be harder."
+const GATE_FULL := "You have two already"
+
+# The choice after a fight, by what it means for this person. Their name is only used if you reached them.
+const RELEASE_WAKES := "{who} will wake up at home, in Rosemere."
+const RELEASE_ASLEEP := "Their light will go home to Rosemere, asleep. You did not reach them, so they will not wake up yet."
+const RELEASE_STILL_ASLEEP := "Their light will go back to Rosemere. You did not reach them, so they will still be asleep."
+const RELEASE_AWAKE := "They will go back to Rosemere, where they are awake already."
+const RELEASE_NOBODY := "Give the light back, so that they can wake up when the grief ends."
+const BIND := "Or Bind it: keep an Echo that anybody can play. The last fight will be harder.\n{home}"
+const BIND_AWAY := "They will not come home, but Rosemere will remember the Echo."
+const BIND_HOME := "Their lantern stays lit at home, and Rosemere will remember the Echo."
+const BIND_NOBODY := "They stay Hollowed."
+const REWARD_WOKE := "{who} is awake at home. Choose a card."
+const REWARD_HOME := "The light is on its way home. Choose a card."
+
+const HOW_TO_REACH := "Every one of the Hollowed used to be somebody. The same foe can be a different person each time you meet it.\n\nWatch what it does. You see a clue when the fight starts, and more as it goes on. Some heroes are quick to notice certain things, and they see them as soon as they play a card.\n\nWhen you think you know who it is, you can try to reach them. It costs 1 Energy, and you get one try each turn. If you are wrong, the foe gets stronger. If you are right, it stops what it was doing and is Weakened.\n\nIf you release somebody you have reached, they wake up at home in Rosemere. If you release them without reaching them, they go home asleep. Either way, they stay there for good, even if you lose. Neighbours who are awake will bring you gifts before you set out."

@@ -131,13 +131,14 @@ static func _hit(c: CombatState, owner: Unit, n: float) -> float:
 ## along and fight with about half, or a hero's id to meet that one first and always use them.
 ## `gifts` are taken at the gate. "reachable" counts the fights with somebody to find out about, and "reached"
 ## those where it reached them.
-## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights", "reachable", "reached"}.
+## Returns {"won", "act", "foe", "ending", "deck", "turns", "fights", "reachable", "reached", "scenes"}.
 static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wanderers := "mixed", gifts := []) -> Dictionary:
 	var run := RunState.new_run(seed_value)
 	for id in gifts:
 		answer(run, run.apply_gift(id))
 	var reachable := 0
 	var reached := 0
+	var scenes := 0
 	var fight_seed := seed_value * 100
 	var turns := 0
 	var fights := 0
@@ -164,7 +165,7 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 					turns += c.turn
 				var result := {"won": c.phase == CombatState.Phase.WON, "act": run.act, "foe": room["id"],
 					"ending": run.ending(), "deck": run.deck.size(), "turns": turns, "fights": fights,
-					"reachable": reachable, "reached": reached}
+					"reachable": reachable, "reached": reached, "scenes": scenes}
 				if not result["won"] or room["id"] == "odile":
 					return result
 				run.finish_fight(c, room["type"])
@@ -174,7 +175,7 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 					var echoes := []
 					for id in FoeLibrary.FOES[room["id"]]["echoes"]:
 						echoes.append({"id": id, "up": false})
-					run.bind_spirit(room["id"], best_card(echoes)["id"])
+					run.bind_spirit(room["id"], best_card(echoes)["id"], room.get("who", ""), c.reached)
 				else:
 					run.release_spirit(room["id"], room.get("who", ""), c.reached)
 					take_card(run, run.card_choices())
@@ -203,17 +204,28 @@ static func play_run(seed_value: int, bind_all: bool, keep_odile := true, wander
 						run.silver -= item["price"]
 						run.add_card(item["id"], item["up"])
 			"event":
-				for option in Story.EVENTS[room["id"]]["options"]:
-					if run.silver < option.get("needs_silver", 0):
-						continue
-					answer(run, run.apply_ops(option["ops"]))
-					break
+				choose(run, room["id"], Story.EVENTS[room["id"]]["options"])
 		var who := run.meeting_due()
 		if who != "" and wanderers != "none":
 			run.recruit_wanderer(who)
 			if run.member(who).is_empty() and (wanderers == who or seed_value % 2 == 0):
 				swap_in(run, who, seed_value)
+		if who == "":
+			var scene := Storyteller.next_scene(run)
+			scenes += int(not scene.is_empty())
+			if scene.has("options"):
+				choose(run, scene["id"], scene["options"], bind_all)
+			else:
+				answer(run, run.apply_ops(scene.get("ops", [])))
 	return {}
+
+
+## Picks the first option it can pay for, or the last one if it means to `keep` what it has bound.
+static func choose(run: RunState, id: String, options: Array, keep := false) -> void:
+	var open := options.filter(func(o): return run.silver >= o.get("needs_silver", 0))
+	var pick: Dictionary = open[-1 if keep else 0]
+	run.choices[id] = options.find(pick)
+	answer(run, run.apply_ops(pick["ops"]))
 
 
 ## Makes the choices that RunState.apply_ops() leaves to the player.

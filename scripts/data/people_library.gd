@@ -298,6 +298,12 @@ static func person(foe_id: String, id: String) -> Dictionary:
 	return {}
 
 
+## What friends call them.
+static func short_name(who: Dictionary) -> String:
+	var words: PackedStringArray = who["name"].split(" ")
+	return " ".join(words.slice(0, 2)) if words[0] == "Sir" else words[0]
+
+
 ## Everybody who can come home, as {"foe", "person"}.
 static func everybody() -> Array:
 	var out := []

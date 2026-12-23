@@ -68,6 +68,15 @@ var gifts: Array = []
 var rules: Array = []
 ## Rosemere, or null for a campaign that leaves nothing behind (the tests).
 var kingdom: Kingdom = null
+## Every spirit that has been dealt with, in order, for Storyteller: {"what", "foe", "who", "echo", "reached"}.
+## "what" is "woke", "freed" (gone home, but still asleep) or "bound". "echo" is the card kept, or "".
+## One that was bound and then let go also has "given_back".
+var deeds: Array = []
+## Which option was picked, from 0, in each encounter and scene.
+var choices := {}
+## Scenes and campfire lines already told, and where the scenes were: [act, column].
+var told: Array = []
+var scenes_at: Array = []
 var rng := RandomNumberGenerator.new()
 
 
@@ -547,18 +556,59 @@ func release_spirit(foe_id := "", who := "", reached := false) -> void:
 	released += 1
 	heal_all(RELEASE_HEAL)
 	var person := person_in({"id": foe_id, "who": who})
-	if kingdom != null and not person.is_empty():
-		kingdom.welcome(foe_id, person["id"], reached or not PeopleLibrary.can_be_reached(foe_id))
+	if person.is_empty():
+		return
+	var wakes := reached or not PeopleLibrary.can_be_reached(foe_id)
+	deeds.append({"what": "woke" if wakes else "freed", "foe": foe_id, "who": person["id"], "echo": "", "reached": wakes})
+	if kingdom != null:
+		kingdom.welcome(foe_id, person["id"], wakes)
 
 
 ## `echo` is the card to keep: one of the three in the foe's "echoes".
-func bind_spirit(foe_id: String, echo := "") -> void:
+func bind_spirit(foe_id: String, echo := "", who := "", reached := false) -> void:
 	bound += 1
 	if echo == "":
 		echo = FoeLibrary.FOES[foe_id]["echoes"][0]
 	add_card(echo)
+	var person := person_in({"id": foe_id, "who": who})
+	if not person.is_empty():
+		deeds.append({"what": "bound", "foe": foe_id, "who": person["id"], "echo": echo,
+			"reached": reached or not PeopleLibrary.can_be_reached(foe_id)})
 	if kingdom != null:
 		kingdom.remember_echo(echo)
+
+
+## Whether a card is in the deck.
+func holds(id: String) -> bool:
+	return deck.any(func(c): return c["id"] == id)
+
+
+func lose_card(id: String) -> void:
+	for i in deck.size():
+		if deck[i]["id"] == id:
+			deck.remove_at(i)
+			return
+
+
+## An Echo leaves the deck, and the light in it is released after all.
+func give_up(echo: String) -> void:
+	if not holds(echo):
+		return
+	lose_card(echo)
+	bound -= 1
+	released += 1
+
+
+## The same, for somebody the party bound: they go home, and wake up there if they were reached in the fight.
+func give_back(who: String) -> void:
+	for d in deeds:
+		if d["what"] == "bound" and d["who"] == who and holds(d["echo"]):
+			give_up(d["echo"])
+			d["what"] = "woke" if d["reached"] else "freed"
+			d["given_back"] = true
+			if kingdom != null:
+				kingdom.welcome(d["foe"], who, d["reached"])
+			return
 
 
 ## What the princess has remembered so far. Her name comes back to her just before the `last` fight.
@@ -627,6 +677,9 @@ func apply_ops(ops: Array) -> Array:
 			"released": released += op[1]
 			"bound": bound += op[1]
 			"queen_hp": queen_hp += op[1]
+			"give_back": give_back(op[1])
+			"give_up": give_up(op[1])
+			"lose_card": lose_card(op[1])
 			"rule":
 				rules.append(op[1])
 				if op[1] == "signpost" and column < 0:
@@ -639,7 +692,8 @@ func apply_ops(ops: Array) -> Array:
 # ---------------------------------------------------------------- saving
 
 const SAVED := ["act", "map", "column", "lane", "members", "deck", "silver", "released",
-	"bound", "queen_hp", "removals", "seen_events", "camp", "meetings", "met", "rare_misses", "gifts", "rules"]
+	"bound", "queen_hp", "removals", "seen_events", "camp", "meetings", "met", "rare_misses", "gifts", "rules",
+	"deeds", "choices", "told", "scenes_at"]
 
 
 func save() -> void:

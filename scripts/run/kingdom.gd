@@ -42,6 +42,8 @@ static var path := "user://kingdom.save"
 var news: Array = []
 ## Echoes ever bound.
 var echoes: Array = []
+## Scenes from SceneLibrary.ROAD that have been told in any campaign. Others are told first.
+var heard: Array = []
 ## How many campaigns have ended each way: a key of Story.ENDINGS, or "defeat".
 var endings := {}
 ## Whoever is home, by id: true if they are awake.
@@ -106,6 +108,12 @@ func remember_echo(id: String) -> void:
 	save()
 
 
+func hear(scene: String) -> void:
+	if not scene in heard:
+		heard.append(scene)
+		save()
+
+
 ## An Echo to start the campaign with, or "" if none was ever bound.
 func echo_offer(rng: RandomNumberGenerator) -> String:
 	return "" if echoes.is_empty() else echoes[rng.randi_range(0, echoes.size() - 1)]
@@ -134,7 +142,7 @@ func end_campaign(ending: String) -> void:
 
 ## Written beside the old save and then put in its place, so a crash can't leave half a kingdom.
 func save() -> void:
-	var data := {"version": 1, "home": _home, "echoes": echoes, "endings": endings,
+	var data := {"version": 1, "home": _home, "echoes": echoes, "endings": endings, "heard": heard,
 		"news": news.map(func(n): return {"person": n["person"]["id"], "awake": n["awake"]})}
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
@@ -176,6 +184,11 @@ static func load_kingdom() -> Kingdom:
 		for id in ended:
 			if id is String and ended[id] is int:
 				k.endings[id] = ended[id]
+	var scenes = data.get("heard")
+	if scenes is Array:
+		for id in scenes:
+			if id is String and SceneLibrary.ROAD.has(id) and not id in k.heard:
+				k.heard.append(id)
 	var told = data.get("news")
 	if told is Array:
 		for n in told:

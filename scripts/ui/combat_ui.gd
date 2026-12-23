@@ -92,6 +92,7 @@ func start(p_combat: CombatState) -> void:
 	combat.log_added.connect(func(text): _log_text.append_text(text + "\n"))
 	combat.combat_ended.connect(_on_combat_ended)
 	combat.start()
+	_refresh_music()
 	_enter()
 
 

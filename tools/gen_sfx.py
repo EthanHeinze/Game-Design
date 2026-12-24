@@ -317,6 +317,22 @@ def fx_buff(): return mix(.40, (tone(C5, .30, C6, "tri", 3, .02), 0, .5), (notes
 @sound(.42)
 def fx_debuff(): return mix(.42, (tone(E5, .38, 220, "tri", 3, .01), 0, .8), (tone(622.3, .38, 208, "tri", 3, .01), .02, .6))
 
+@sound(.55)
+def fx_blocked(): return mix(.34, (hit(.10, 260, 1500, 6), 0, 1), (tone(300, .16, 190, "tri", 6), 0, .9), (bell(392, .32, 1.3), .004, .55), (hit(.03, 1500, 6000), 0, .6))
+
+@sound(.50)
+def fx_break(): return mix(.44, (hit(.09, 300, 2400, 6), 0, 1), (tone(420, .18, 170, "tri", 5), 0, .7), (grains(.36, 26, 1500, 7000, .02), .03, .8), (bell(1240, .22, 1.6), .03, .3), (bell(930, .24, 1.6), .08, .25))
+
+@sound(.60)
+def fx_last(): return mix(1.1, (hit(.22, 220, 1600, 5), 0, 1), (tone(330, .34, 110, "tri", 4), 0, 1), (hit(.05, 1200, 7000), 0, .7), (bell(D5, 1.0, .7), .10, .35), (bell(A5, .9, .6), .13, .22))
+
+@sound(.40)
+def fx_bloom(): return mix(.80, *[(hit(.03, 700, 3200), i * .055, .35) for i in range(5)], *[(pluck(f, .42), .05 + i * .06, .8) for i, f in enumerate([D5, G5, A5, D6, 1480.0])])
+
+@sound(.46)
+def fx_wake(): return mix(3.0, *[(tone(f, 2.6, None, "tri", 2.2, .5), i * .10, .30) for i, f in enumerate([G4, D5, G5])],
+    *[(bell(f, 1.5, .5), .25 + i * .21, .42) for i, f in enumerate([G5, A5, B5, D6, G6])], (noise(1.6, 1400, 5000, (3000, 9000)) * swell(1.6, .4), .1, .10))
+
 @sound(.36)
 def fx_sparkle(): return notes([E6, A6, 2093.0], .045, .22)
 

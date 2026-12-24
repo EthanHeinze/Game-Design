@@ -10,6 +10,8 @@ const FINISH := preload("res://shaders/finish.gdshader")
 const ACT_PLACES := ["fields", "archive", "crown"]
 const FADE := 0.16
 const NO_ART := "none"
+## Only the harp and one voice of the title music, for the campfire and for remembering somebody.
+const QUIET := {"quiet": 1.0}
 
 const HOW_TO := "Your whole party shares one deck. Every card belongs to somebody, and if they fall you cannot play their cards. While anybody is down, you are always dealt at least one card you can play, unless %d or more Forgotten cards are in your hand.\n\nEach turn you get 3 Energy and 5 cards. The enemy always shows its next move. The red number over each hero is the HP they will lose if you end your turn now, and the number on a card is all the damage it will do. Strength, Exposed and everything else are already counted.\n\nThe Relay part of a card only works if somebody else played the card before it, so take turns.\n\nOnce in every fight, you can ask the princess for help.\n\nOnly four can fight at once. Anyone else waits at camp, and you can swap them in at any campfire. Wounds last from one fight to the next." % CombatState.FORGOTTEN_LIMIT
 
@@ -40,6 +42,7 @@ func _ready() -> void:
 		Settings.set_fullscreen(true)
 	kingdom = Kingdom.load_kingdom()
 	add_child(Sfx.new())
+	add_child(Music.new())
 	_place = Place.new()
 	add_child(_place)
 	_host = _layer()
@@ -156,7 +159,7 @@ func _play_run() -> void:
 				if not won:
 					RunState.delete_save()
 					kingdom.end_campaign("defeat")
-					await _story(Story.DEFEAT, "Forgotten", "icons/skull", "Continue", "defeat")
+					await _story("%s\n\n%s" % [Story.DEFEAT, Storyteller.lost(run)], "Forgotten", "icons/skull", "Continue", "defeat")
 					return
 				if room["id"] == "odile":
 					await _finale()
@@ -169,6 +172,10 @@ func _play_run() -> void:
 		var wanderer := run.meeting_due()
 		if wanderer != "":
 			await _meeting_screen(wanderer)
+		else:
+			var scene := Storyteller.next_scene(run)
+			if not scene.is_empty():
+				await _scene_screen(scene)
 
 
 func _fight(room: Dictionary) -> bool:
@@ -194,7 +201,7 @@ func _fight(room: Dictionary) -> bool:
 		var wakes := combat.reached or _wakes_anyway(room["id"], person)
 		await _card_reward((Story.REWARD_WOKE if wakes else Story.REWARD_HOME).format({"who": person.get("name", "")}), run.card_choices(), person.get("id", "") if wakes else "")
 	else:
-		run.bind_spirit(room["id"], choice)
+		run.bind_spirit(room["id"], choice, person.get("id", ""), combat.reached)
 	if room["type"] != "fight":
 		await _trait_screen()
 	if run.finds_item(room["type"]):
@@ -206,7 +213,7 @@ func _end_act() -> void:
 	await _story(Story.ACTS[run.act]["after"], "The Road Goes On", "")
 	run.next_act()
 	var learnt: Dictionary = Princess.STAGES[run.light_stage()]
-	await _story("%s\n\nWhen you ask the princess for help in a fight, she now does this as well:\n\n%s" % [learnt["what"], CardDef.describe(learnt["fx"], "", false)],
+	await _story("%s\n\nWhen you ask the princess for help in a fight, she now does this as well:\n\n%s" % [" ".join([learnt["what"], Storyteller.light_says(run, run.act - 1)]), CardDef.describe(learnt["fx"], "", false)],
 		"The Lost Princess", "people/princess", "Continue", "level_up")
 	if run.act == 1:
 		await _recruit_screen()
@@ -217,11 +224,12 @@ func _end_act() -> void:
 ## The Queen is beaten, and the party finds out who cast the spell.
 func _reveal() -> void:
 	_place.go("rite")
+	Music.play("boss", {"pulse": 0.7})
 	var kept := run.traitor_is_here()
 	var fought := not run.member(RunState.TRAITOR).is_empty() # not just waiting at camp
 	var who := _stand_in_name() if fought else ""
 	await _story(Story.REVEAL_QUEEN, "What the Queen Remembered", "people/queen")
-	await _story(Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT, "Hazel", "people/mender", "\"Hazel?\"", "encounter")
+	await _story((Story.REVEAL_KEPT if kept else Story.REVEAL_LEFT).format({"hazel": Storyteller.hazel_says(run)}), "Hazel", "people/mender", "\"Hazel?\"", "encounter")
 	await _story(Story.REVEAL_WHY, "The one who cast it", "people/odile", "Continue", "rage")
 	run.traitor_turns()
 	var text := Story.REVEAL_TEAM_KEPT if fought else Story.REVEAL_TEAM_LEFT
@@ -235,7 +243,15 @@ func _finale() -> void:
 	kingdom.end_campaign(run.ending())
 	var ending: Dictionary = Story.ENDINGS[run.ending()]
 	_place.go(ending["place"])
+	Music.play("title", {} if ending["place"] == "dawn" else QUIET)
 	await _story(ending["text"], ending["name"], NO_ART, "Continue", "release")
+	if ending["place"] == "dawn":
+		_place.go("valley") # the heroes are in the painting of the dawn already
+	await _story("\n\n".join(Storyteller.heroes_after(run)), Story.AFTER_TITLE[run.ending()])
+	var loose := Storyteller.loose_ends(run)
+	if not loose.is_empty():
+		await _story("\n\n".join(loose), Story.LOOSE_ENDS_TITLE, NO_ART)
+	_place.go(ending["place"])
 	await _story("%s\n\nSpirits released: %d\nSpirits bound: %d\nCards in your deck: %d" % [
 		ending["tail"], run.released, run.bound, run.deck.size()], ending["name"], NO_ART, "Continue")
 
@@ -247,6 +263,10 @@ func _finale() -> void:
 ## than where the act happens.
 func _frame(show_party := true, refresh := false, place := "") -> VBoxContainer:
 	_place.go(place if place != "" else ACT_PLACES[run.act])
+	if place == "camp":
+		Music.play("title", QUIET)
+	else:
+		Music.play("road")
 	var had_chrome := not _chrome.is_empty()
 	_new_screen(true)
 	if not refresh:
@@ -361,6 +381,7 @@ func _title_screen() -> String:
 	while true:
 		_new_screen()
 		_place.go("title")
+		Music.play("title")
 		# The name goes in the open sky, and the buttons on the grass below it.
 		var v := Kit.vbox(4)
 		v.position = Vector2(64, 54)
@@ -406,6 +427,7 @@ func _begin() -> void:
 	var seen := kingdom.home_count() > 0 or not kingdom.endings.is_empty() or not kingdom.echoes.is_empty()
 	if not seen or await _again_page():
 		_place.go("valley")
+		Music.play("title", QUIET)
 		for page in Story.INTRO:
 			await _intro_page(page)
 	var rng := RandomNumberGenerator.new()
@@ -433,6 +455,7 @@ func _again_page() -> bool:
 func _gate_screen(neighbours: Array, echo: String) -> Array:
 	_new_screen()
 	_place.go(Rosemere.light(kingdom.awake_count(), kingdom.total()))
+	Music.play("town", Music.town_layers(float(kingdom.awake_count()) / kingdom.total()))
 	Sfx.play("whoosh")
 	var gate := RosemereGate.new().setup(neighbours, echo)
 	gate.set_out.connect(func(taken): chosen.emit(taken))
@@ -654,6 +677,7 @@ func _wakes_anyway(foe_id: String, person: Dictionary) -> bool:
 func _spirit_screen(foe_id: String, earned: int, person := {}, reached := false) -> String:
 	var foe: Dictionary = FoeLibrary.FOES[foe_id]
 	var content := _frame()
+	Music.play("title", QUIET)
 	var sheet := Kit.panel(Kit.FRAME, 14)
 	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(sheet)
@@ -859,9 +883,12 @@ func _last_page_screen() -> void:
 
 # ------------------------------------------------------------------ rest, shop, events
 
-func _rest_screen() -> void:
+## `aside` is what else is said tonight. It stays the same when the player comes back from another screen.
+func _rest_screen(aside := Storyteller.fireside(run)) -> void:
 	var content := _frame(true, false, "camp")
 	content.add_child(Kit.painted(Story.CAMPFIRE[run.act], 23))
+	if aside != "":
+		content.add_child(Kit.painted(aside, 20, Kit.SUNNY))
 	var row := Kit.hbox(24, true)
 	content.add_child(row)
 	row.add_child(Kit.choice("Sleep", "Everyone heals %d%% of their max HP." % int(RunState.REST_HEAL * 100), _choose("sleep"), 380, true, "rest"))
@@ -878,21 +905,22 @@ func _rest_screen() -> void:
 	var pick: String = await chosen
 	if pick == "party":
 		await _camp_screen()
-		await _rest_screen()
+		await _rest_screen(aside)
 	elif pick == "sleep":
 		run.rest()
 	elif not await _pick_upgrade(true):
-		await _rest_screen()
+		await _rest_screen(aside)
 
 
 func _shop_screen() -> void:
 	var stock := run.make_shop()
 	var item: String = (run.item_choices() + [""])[0]
+	var greeting := Storyteller.pedlar(run)
 	var refresh := false
 	while true:
 		var content := _beside_cart(_frame(true, refresh, "pedlar"), refresh)
 		refresh = true
-		content.add_child(Kit.painted(Story.PEDLAR, 20))
+		content.add_child(Kit.painted(greeting, 20))
 		var row := Kit.hbox(16, true)
 		content.add_child(row)
 		for ware in stock:
@@ -962,14 +990,29 @@ func _beside_cart(content: VBoxContainer, refresh: bool) -> VBoxContainer:
 
 
 func _event_screen(id: String) -> void:
-	var event: Dictionary = Story.EVENTS[id]
-	var art: String = Story.EVENT_ART[id]
+	await _tale(id, Story.EVENTS[id], Story.EVENT_ART[id])
+
+
+## Something that happens because of what the player has done: see Storyteller.next_scene().
+func _scene_screen(scene: Dictionary) -> void:
+	if scene.has("options"):
+		await _tale(scene["id"], scene, scene["art"])
+		return
+	var screens := run.apply_ops(scene.get("ops", []))
+	Sfx.play("encounter")
+	await _tale_result(scene["name"], scene["art"], scene["text"], scene.get("note", ""))
+	await _op_screens(screens)
+
+
+## A tale with a choice at the end of it, and what comes of that.
+func _tale(id: String, event: Dictionary, art: String) -> void:
 	var v := _tale_frame(event["name"], art, event["text"])
 	for option in event["options"]:
 		v.add_child(Kit.choice(option["label"], option["hint"], _choose(option), 700,
 			run.silver >= option.get("needs_silver", 0)))
 	Sfx.play("encounter")
 	var option: Dictionary = await chosen
+	run.choices[id] = event["options"].find(option)
 	var screens := run.apply_ops(option["ops"])
 	await _tale_result(event["name"], art, option["result"])
 	await _op_screens(screens)
@@ -996,7 +1039,10 @@ func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	content.add_child(sheet)
 	var h := Kit.hbox(36, true)
 	sheet.add_child(h)
-	h.add_child(Kit.illustration(art, 240))
+	if art.begins_with("home/"):
+		h.add_child(Painting.new().setup(art.trim_prefix("home/"), 200))
+	else:
+		h.add_child(Kit.illustration(art, 240))
 	var v := Kit.vbox(7, true)
 	h.add_child(v)
 	v.add_child(Kit.title(title, 30, true))
@@ -1008,8 +1054,11 @@ func _tale_frame(title: String, art: String, text: String) -> VBoxContainer:
 	return v
 
 
-func _tale_result(title: String, art: String, text: String) -> void:
+## `note` is what it did, in the words of the rules.
+func _tale_result(title: String, art: String, text: String, note := "") -> void:
 	var v := _tale_frame(title, art, text)
+	if note != "":
+		v.add_child(Kit.prose(note, 18, 700, Kit.GOLD))
 	var next := Kit.button("Continue", _choose(true))
 	next.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(next)
@@ -1107,6 +1156,9 @@ func _show_party() -> void:
 	her.add_child(words)
 	words.add_child(Kit.painted("%s. Once in every fight: %s" % [Princess.STAGES[run.light_stage()]["name"], Princess.describe(run.light_stage(), run.released)], 19, Kit.SUNNY, false))
 	words.add_child(Kit.prose("The story so far: %s" % Story.SO_FAR[run.act], 17, 860, Color(0.96, 0.92, 0.84)))
+	var deeds := Storyteller.so_far(run)
+	if deeds != "":
+		words.add_child(Kit.prose(deeds, 17, 860, Color(0.96, 0.92, 0.84)))
 	v.add_child(her)
 	v.move_child(her, 1)
 	for m in run.members + run.camp:

@@ -27,6 +27,7 @@ def character(name):
 
 
 def jobs():
+    import brush
     import card_art
     import fx
     import people_art
@@ -38,6 +39,7 @@ def jobs():
         "rigs": [(character, f.__name__) for f in pictures.HEROES + pictures.FOES] + [(character, "princess")],
         "scenes": [(scenes.build, n) for n in scenes.SCENES],
         "fx": [(fx.build, n) for n in fx.EFFECTS],
+        "brush": [(brush.build, "")],
         "things": [(things.build, "")],
         "ui": [(ui.build, "")],
         "cards": [(card_art.build, str(n)) for n in card_art.SHEETS],

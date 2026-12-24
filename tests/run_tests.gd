@@ -36,6 +36,7 @@ func _rules() -> void:
 	test_traitor()
 	test_told_events()
 	test_art()
+	test_music()
 	test_content()
 	test_map()
 	test_run_flow()
@@ -56,6 +57,9 @@ func _rules() -> void:
 	test_rare_luck()
 	test_gifts()
 	test_kingdom()
+	test_scenes()
+	test_scene_words()
+	test_giving_back()
 	test_save()
 
 
@@ -496,6 +500,33 @@ func test_art() -> void:
 			if style.has(key):
 				fx.append(style[key])
 	check(fx.all(func(f): return ResourceLoader.exists("res://assets/fx/%s.webp" % f)), "every effect has a picture")
+	var blows := []
+	for style in BattleAnimator.HERO_STYLE.values() + BattleAnimator.FOE_STYLE.values():
+		blows.append_array(style["fx"] if style["fx"] is Array else [style["fx"]])
+	check(blows.all(func(f): return BattleAnimator.PAINT.has(f)), "every blow has its paint")
+	check(Sfx.NAMES.all(func(n): return ResourceLoader.exists("res://assets/sfx/%s.wav" % n)), "every sound is there")
+
+
+func test_music() -> void:
+	print("music")
+	for song in Music.SONGS:
+		var lengths := {}
+		for layer in Music.SONGS[song]:
+			var file: String = Music.FOLDER % [song, layer]
+			var stream := AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(file)) if FileAccess.file_exists(file) else null
+			lengths[stream.get_length() if stream != null else 0.0] = true
+		check(lengths.size() == 1 and lengths.keys()[0] > 30.0, "%s: every layer is there, and they are equally long" % song)
+	var calm := Music.fight_layers(false, 1, 0.0, 1.0, false, false)
+	check(calm["pulse"] == 1.0 and calm["tune"] == 0.0 and calm["drive"] == 0.0 and calm["peril"] == 0.0, "a fight starts with one layer")
+	check(Music.fight_layers(false, 2, 0.0, 1.0, false, false)["tune"] == 1.0, "the tune comes in on the second turn")
+	check(Music.fight_layers(false, 2, 0.6, 1.0, false, false)["drive"] == 1.0, "the drums come in once the enemy is hurt")
+	check(Music.fight_layers(false, 2, 0.0, 0.15, false, false)["peril"] == 1.0, "danger is heard when a hero is close to falling")
+	check(Music.fight_layers(true, 1, 0.0, 1.0, false, true)["fury"] == 1.0, "a boss in its second phase gets everything")
+	for song in ["fight", "boss"]:
+		var all: Array = Music.fight_layers(song == "boss", 1, 0.0, 1.0, false, false).keys()
+		check(all == Music.SONGS[song], "%s: every layer has its moment" % song)
+	check(Music.town_layers(0.0) == {"asleep": 1.0, "stirring": 0.0, "awake": 0.0}, "a sleeping Rosemere is almost silent")
+	check(Music.town_layers(1.0)["awake"] == 1.0, "and an awake one is not")
 
 
 func test_content() -> void:
@@ -1250,6 +1281,192 @@ func test_kingdom() -> void:
 	check(not FileAccess.file_exists("user://test_kingdom.save"), "the test cleans up after itself")
 
 
+## A campaign in which everything in `when` is true.
+func run_where(when: Dictionary) -> RunState:
+	var run := RunState.new_run(1)
+	run.act = when.get("act", [0])[-1]
+	run.column = 0
+	for id in when.get("here", []):
+		if run.hero(id).is_empty():
+			run.recruit(id)
+	if "mender" in when.get("gone", []):
+		run.leave_traitor()
+	for id in when.get("did", {}):
+		run.choices[id] = when["did"][id][0]
+	if when.has("parted"):
+		run.met.append("keeper")
+	if when.has("gave_back"):
+		run.bind_spirit("hound", "", "bess")
+		run.give_back("bess")
+	var people := PeopleLibrary.everybody()
+	for what in ["woke", "bound"]:
+		if when.has(what):
+			var p: Dictionary = people.filter(func(x): return x["person"]["id"] in when[what] or when[what].is_empty())[0]
+			if what == "woke":
+				run.release_spirit(p["foe"], p["person"]["id"], true)
+			else:
+				run.bind_spirit(p["foe"], "", p["person"]["id"])
+	if when.has("holds"):
+		run.apply_ops([["card", when["holds"]], ["bound", 1]])
+	var least: Dictionary = when.get("least", {})
+	for p in people:
+		if Storyteller.count(run, "woke") < least.get("woke", 0) or (not when.has("most") and run.released < least.get("released", 0)):
+			run.release_spirit(p["foe"], p["person"]["id"], true)
+		elif Storyteller.count(run, "asleep") < least.get("asleep", 0) and PeopleLibrary.can_be_reached(p["foe"]):
+			run.release_spirit(p["foe"], p["person"]["id"], false)
+		elif run.bound < least.get("bound", 0):
+			run.bind_spirit(p["foe"], "", p["person"]["id"])
+	run.released = maxi(run.released, least.get("released", 0))
+	var ending: String = when.get("lean", when.get("after", [""]))[0]
+	if ending == "road":
+		run.bound = maxi(run.bound, 1)
+		run.released = run.bound
+	elif ending == "crown":
+		run.bound = maxi(run.bound, run.released + 1)
+	elif ending == "dawn":
+		run.released = maxi(run.released, maxi(run.bound * 3, 1))
+	if when.get("hurt", false):
+		for m in run.members:
+			m["hp"] = 1
+	return run
+
+
+## Every scene and line can happen, and works when it does.
+func test_scenes() -> void:
+	print("scenes")
+	var bad := PackedStringArray()
+	var lists := {"fireside": SceneLibrary.FIRESIDE, "pedlar": SceneLibrary.PEDLAR, "lost": SceneLibrary.LOST, "afterwards": SceneLibrary.AFTERWARDS}
+	for name in lists:
+		for entry in lists[name]:
+			var run := run_where(entry["when"])
+			if not Storyteller.fits(run, entry["when"], entry["when"].get("after", [""])[0]):
+				bad.append("%s can't happen: %s" % [name, entry["when"]])
+			elif "{" in Storyteller._say(run, entry):
+				bad.append("%s has a gap: %s" % [name, entry["text"]])
+	for id in SceneLibrary.ROAD:
+		var scene: Dictionary = SceneLibrary.ROAD[id]
+		var when: Dictionary = scene["when"]
+		if not Storyteller.fits(run_where(when), when):
+			bad.append("%s can't happen" % id)
+			continue
+		if Story.EVENTS.has(id):
+			bad.append("%s is an encounter too" % id)
+		if scene.has("ops") != scene.has("note") or (scene.has("ops") and scene.has("options")):
+			bad.append("%s: ops and a note go together, and not with options" % id)
+		for i in scene.get("options", [scene]).size():
+			var run := run_where(when)
+			run.silver = 100
+			var told := Storyteller.scene_for(run, id)
+			if "{" in str(told.get("options", [])).replace("{ ", "") or "{" in told["text"] or "{" in told["name"]:
+				bad.append("%s has a gap: %s" % [id, told])
+			var art: String = told["art"]
+			var file := "res://assets/people/%s.webp" % art.trim_prefix("home/") if art.begins_with("home/") \
+				else ("res://assets/rigs/%s.png" % art.trim_prefix("people/") if art.begins_with("people/") else "res://assets/%s.png" % art)
+			if not ResourceLoader.exists(file):
+				bad.append("%s: no picture %s" % [id, art])
+			var ops: Array = told["options"][i]["ops"] if told.has("options") else told.get("ops", [])
+			var before := [run.released, run.bound, run.deck.size()]
+			run.apply_ops(ops)
+			if ops.any(func(op): return op[0] in ["give_back", "give_up"]) and [run.released, run.bound, run.deck.size()] != [before[0] + 1, before[1] - 1, before[2] - 1]:
+				bad.append("%s doesn't give anybody back" % id)
+			if run.members.any(func(m): return m["hp"] < 1 or m["hp"] > m["max_hp"]) or run.silver < 0 or run.bound < 0:
+				bad.append("%s leaves things in a bad state" % id)
+	check(bad.is_empty(), "%d scenes and their choices work %s" % [SceneLibrary.ROAD.size(), "\n".join(bad)])
+	# What is told, and how often.
+	Kingdom.path = "user://test_kingdom.save"
+	var counts := {}
+	var seen := {}
+	for s in 60:
+		var run := RunState.new_run(s, Kingdom.new())
+		for act in 3:
+			run.act = act
+			var here := 0
+			for column in 5:
+				run.column = column
+				run.map[column][0]["type"] = "event" if column == 1 else "fight"
+				run.lane = 0
+				var scene := Storyteller.next_scene(run)
+				if not scene.is_empty():
+					here += 1
+					seen[scene["id"]] = true
+					if column == 1:
+						counts["after an encounter"] = true
+				var p: Dictionary = PeopleLibrary.everybody()[(s * 5 + act * 11 + column * 3) % 34]
+				if (s + column) % 3 == 0:
+					run.bind_spirit(p["foe"], "", p["person"]["id"])
+				else:
+					run.release_spirit(p["foe"], p["person"]["id"], s % 2 == 0)
+			counts[here] = counts.get(here, 0) + 1
+		if run.told.size() != run.scenes_at.size() or run.told.any(func(id): return run.told.count(id) > 1):
+			counts["repeat"] = true
+	check(counts.keys().all(func(n): return n is int and n <= Storyteller.SCENES_AN_ACT), "never the same scene twice, and at most two an act %s" % counts)
+	check(seen.size() >= 25, "different campaigns hear different scenes: %d turned up" % seen.size())
+	# What says most about this campaign comes first, and what Rosemere has heard waits.
+	var run := run_where({"bound": ["nell"], "here": ["mender"]})
+	run.bind_spirit("hound", "", "duke")
+	check(Storyteller.next_scene(run)["id"] == "nell_pins", "the boy asks after his mother if she is in the bag")
+	check(Storyteller.next_scene(run).is_empty(), "one scene at a time")
+	run = RunState.new_run(1, Kingdom.new())
+	run.column = 0
+	run.kingdom.heard = ["warm_milk"]
+	check(Storyteller.next_scene(run)["id"] == "first_watch", "something Rosemere hasn't heard is told first")
+	_forget_kingdom()
+
+
+## The writing keeps its promises: nobody speaks who isn't there, and pages fit.
+func test_scene_words() -> void:
+	print("scene words")
+	var bad := PackedStringArray()
+	var entries := SceneLibrary.FIRESIDE + SceneLibrary.PEDLAR + SceneLibrary.ROAD.values()
+	for entry in entries:
+		var words: String = str(entry)
+		var known: Array = entry["when"].get("here", []) + entry["when"].get("gone", [])
+		for id in PartyLibrary.MEMBERS:
+			if not id in ["warden", "striker"] and not id in known and PartyLibrary.MEMBERS[id]["person"] in words:
+				bad.append("%s may not be there: %s" % [id, words.left(90)])
+		if "\u2014" in words:
+			bad.append("a dash: %s" % words.left(90))
+	for list in [[SceneLibrary.PEDLAR, 88], [SceneLibrary.FIRESIDE, 115]]:
+		for entry in list[0]:
+			if entry["text"].length() > list[1] or "\n" in entry["text"]:
+				bad.append("more than one line: %s" % entry["text"])
+	for id in SceneLibrary.ROAD:
+		var scene: Dictionary = SceneLibrary.ROAD[id]
+		var most := 520 if scene.has("options") else 640
+		if scene["text"].length() > most:
+			bad.append("%s: %d letters is more than fit" % [id, scene["text"].length()])
+	for id in PartyLibrary.MEMBERS:
+		for ending in Story.ENDINGS:
+			if id != RunState.TRAITOR and not SceneLibrary.HEROES_AFTER.get(id, {}).has(ending):
+				bad.append("%s has no afterwards for %s" % [id, ending])
+	for ending in Story.ENDINGS:
+		for lines in SceneLibrary.LIGHT_SAYS.values() + [SceneLibrary.HAZEL_SAYS]:
+			if not lines.has(ending):
+				bad.append("nothing said for %s" % ending)
+	check(bad.is_empty(), "everybody who is named is there, and it fits %s" % "\n".join(bad))
+
+
+func test_giving_back() -> void:
+	print("giving back")
+	Kingdom.path = "user://test_kingdom.save"
+	_forget_kingdom()
+	var run := RunState.new_run(1, Kingdom.new())
+	run.bind_spirit("scarecrow", "echo_patched_coat", "nell", true)
+	run.bind_spirit("hound", "echo_hound", "bess", false)
+	var size := run.deck.size()
+	run.give_back("nell")
+	check(run.released == 1 and run.bound == 1 and run.deck.size() == size - 1 and not run.holds("echo_patched_coat"), "the Echo goes, and the count changes")
+	check(run.kingdom.state("nell") == "awake" and Storyteller.count(run, "woke") == 1, "somebody who was reached wakes up at home")
+	run.give_back("bess")
+	check(run.kingdom.state("bess") == "asleep" and Storyteller.count(run, "asleep") == 1, "somebody who wasn't goes home asleep")
+	run.give_back("bess")
+	check(run.released == 2 and run.bound == 0, "nobody is given back twice")
+	run.bind_spirit("hound", "echo_hound", "duke")
+	run.lose_card("echo_hound")
+	check(not Storyteller.fits(run, {"bound": []}), "nobody asks for a light that has gone from the deck")
+	_forget_kingdom()
+
+
 func test_save() -> void:
 	print("save")
 	var backup := RunState.load_run()
@@ -1259,11 +1476,14 @@ func test_save() -> void:
 	run.rare_misses = 4
 	run.apply_gift("lantern")
 	run.bind_spirit("hound")
+	run.choices["set_table"] = 1
+	Storyteller.next_scene(run)
 	run.save()
 	var back := RunState.load_run()
 	check(back.rng.seed == run.rng.seed and back.rng.state == run.rng.state and back.card_choices() == run.card_choices(), "and what chance has in store")
 	check(back != null and back.silver == 77 and back.deck == run.deck and back.map == run.map and back.column == 0, "saves and loads a run")
 	check(back.gifts == ["lantern"] and "lantern" in back.rules, "gifts and all")
+	check(back.deeds == run.deeds and back.choices == run.choices and back.told.size() == 1 and back.scenes_at == [[0, 0]], "and what has been done and told")
 	# A save from before heroes and items still opens.
 	var old := {"version": 1, "act": 1, "members": [{"id": "warden", "hp": 9, "max_hp": 32, "traits": []}]}
 	for key in ["map", "column", "lane", "deck", "silver", "released", "bound", "queen_hp", "removals", "seen_events"]:
@@ -1295,12 +1515,14 @@ func balance_sim(parts: Array) -> void:
 		var deaths := {}
 		var reachable := 0
 		var reached := 0
+		var scenes := 0
 		for s in SIM_RUNS:
 			var r: Dictionary = Bot.play_run(1000 + s, bind_all, keep_odile)
 			turns += r["turns"]
 			fights += r["fights"]
 			reachable += r["reachable"]
 			reached += r["reached"]
+			scenes += r["scenes"]
 			finals += int(r["foe"] == "odile")
 			if r["won"]:
 				wins += 1
@@ -1310,5 +1532,6 @@ func balance_sim(parts: Array) -> void:
 			"binding" if bind_all else "releasing", "kept" if keep_odile else "left behind",
 			100 * wins / SIM_RUNS, SIM_RUNS, 100 * wins / maxi(finals, 1), finals,
 			float(fights) / SIM_RUNS, float(turns) / fights])
+		print("  %.1f scenes a run" % (float(scenes) / SIM_RUNS))
 		print("  reached %d of the %d foes that could be (%d%%)" % [reached, reachable, 100 * reached / maxi(reachable, 1)])
 		print("  lost to: ", deaths)

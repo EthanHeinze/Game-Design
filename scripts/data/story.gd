@@ -78,8 +78,8 @@ const LAST_PAGE_LEAVE := {"label": "Leave Hazel by the river", "hint": "Hazel go
 	"result": "She did not argue. \"Then you had better take these,\" she said, and gave you her second-best bandages.\n\nWhen you looked back from the top of the hill, she was gone. She had not taken the road home. She had taken the road to the castle."}
 
 const REVEAL_QUEEN := "The Queen fell to her knees. The princess knelt down beside her, and began to sing. It was the lullaby that her mother had made up for her, and nobody else in the world knew the words.\n\n\"Marigold,\" said the Queen. \"You are alive.\"\n\n\"Marigold,\" said the princess. \"Yes. That is my name.\"\n\nThen the Queen let go of her grief. It rolled out of her hands, a ball of violet light, and away across the floor."
-const REVEAL_KEPT := "It came to rest against Hazel's shoe, and she picked it up.\n\n\"Thank you,\" she said to you. \"I could never have taken it from her on my own.\"\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
-const REVEAL_LEFT := "It came to rest against somebody's shoe. Hazel had followed you, and she picked it up.\n\n\"You were right to leave me by the river,\" she said. \"But I needed somebody to take this from her.\"\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
+const REVEAL_KEPT := "It came to rest against Hazel's shoe, and she picked it up.\n\n\"Thank you,\" she said to you. \"I could never have taken it from her on my own.\"\n\n{hazel}\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
+const REVEAL_LEFT := "It came to rest against somebody's shoe. Hazel had followed you, and she picked it up.\n\n\"You were right to leave me by the river,\" she said. \"But I needed somebody to take this from her.\"\n\n{hazel}\n\nMarigold stepped back. \"It was you,\" she said. \"You were there that night.\""
 const REVEAL_WHY := "\"I cast the spell,\" said Hazel. \"It went wrong, and I could not find you. I was ashamed. So I told the Queen that you were dead, and I let her give up hope. All of this came from that.\n\n\"But I can still finish it. The spell only needs more light, and the light of everyone who is Hollowed is caught in here. If I burn it all, Marigold will live.\"\n\n\"And what about them?\" said Bram.\n\n\"They will never wake,\" said Hazel. \"But I will have saved her. Give me the princess.\""
 const REVEAL_TEAM_KEPT := "\"No,\" said Marigold. \"Not like that.\" She let go of her mother's hand and stood beside you, shining.\n\nHazel was not one of you any more. But {who} had followed you all the way, and came running up the stairs to take her place. And you still knew everything that Hazel had taught you."
 const REVEAL_TEAM_KEPT_RULES := "{who} joins with 4 upgraded cards and as many traits and items as Hazel had. Hazel's cards stay in your deck as Lessons, which nobody has to be standing to play. Everyone is fully healed, and Marigold's help now gives Strength too."
@@ -235,6 +235,10 @@ const ENDINGS := {
 		"text": "Hazel looked at all the lights that you had taken and kept.\n\n\"You did what I did,\" she said. \"You used them, because you thought you had a good reason.\"\n\nWhen she fell, the violet light came to you, because you were the strongest one left. It was heavy, and it was full of grief. You found that if you kept busy, you did not have to feel it.\n\nA girl made of light was pulling at your sleeve, and asking you to stop. You could not think who she was.",
 		"tail": "You won, but the kingdom never woke. Bind fewer spirits to find another ending."},
 }
+
+## Over what became of the heroes, by ending, and over the page after it. Both come from SceneLibrary.
+const AFTER_TITLE := {"dawn": "And Afterwards", "road": "And Afterwards", "crown": "And After That"}
+const LOOSE_ENDS_TITLE := "Here and There"
 
 const DEFEAT := "You could not go any further. The grief caught up with you there on the road, and it was too heavy to carry. So you began to pick up stones, and to put them in a row, because it was easier than feeling it.\n\nThe princess waited beside you until morning. Then she went on alone, to look for somebody else who could take her home."
 

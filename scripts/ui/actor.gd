@@ -10,6 +10,8 @@ const GLOW := preload("res://assets/ui/glow.png")
 ## A hero is about 150 units tall and a foe about 240.
 const HERO_TALL := 150.0
 const FOE_TALL := 240.0
+## A blow is let land for this long before anybody is held still in it.
+const SINK_IN := 0.045
 
 ## How each pose is reached: speed, then damping. Windups gather slowly; blows arrive fast and overshoot.
 const PACE := {
@@ -57,6 +59,13 @@ var _air := 0.0
 var _rising := 0.0
 var _rest_shape := Vector2.ONE # what the squash springs back to
 var _halo: TextureRect
+# A blow: how far it has pushed them, how far they lean from it, and how long they are held still in it.
+var _knock := 0.0
+var _tip := 0.0
+var _knocking: Tween
+var _hold_in := 0.0
+var _hold := 0.0
+var _climb: Tween
 
 
 ## `scale_factor` 4 makes a hero about 150 pixels tall and a foe about 190.
@@ -115,6 +124,11 @@ func stand_in(p_air: Color, p_sun: Color, from: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	if _hold > 0.0:
+		_hold_in -= delta
+		if _hold_in <= 0.0:
+			_hold -= delta
+			return
 	_time += delta
 	var moved := (_at - _was) / maxf(delta, 0.001)
 	_was = _at
@@ -196,7 +210,8 @@ func _wait_a_while(times: float) -> void:
 
 func _arrange() -> void:
 	var feet := Vector2(size.x / 2, size.y)
-	_group.position = feet + _at
+	_group.position = feet + _at + Vector2(_knock, 0)
+	_group.rotation = _tip
 	_group.scale = Vector2(_unit * signf(_group.scale.x), _unit) * _squash
 	var high := clampf(_lift / 90.0, 0.0, 1.0) + (0.25 if Poses.FLOATS.has(id) else 0.0)
 	if _halo != null:
@@ -204,7 +219,7 @@ func _arrange() -> void:
 		_shadow.visible = false # nothing that shines has one
 	_shadow.pivot_offset = _shadow.size / 2
 	_shadow.scale = Vector2.ONE * (1.0 - 0.35 * high)
-	_shadow.position = feet + Vector2(_at.x, _at.y + _lift) - _shadow.size / 2 + Vector2(6, 0) * _unit
+	_shadow.position = feet + Vector2(_at.x + _knock, _at.y + _lift) - _shadow.size / 2 + Vector2(6, 0) * _unit
 	_shadow.modulate = Color(0.16, 0.12, 0.26, 0.62 * (1.0 - 0.55 * high) * _group.self_modulate.a)
 
 
@@ -246,6 +261,11 @@ func tint(c: Color) -> void:
 ## Where the body is right now, lunges included.
 func body_center() -> Vector2:
 	return global_position + size * 0.5 + _at
+
+
+## Where they stand, lunges included.
+func feet() -> Vector2:
+	return global_position + Vector2(size.x / 2, size.y) + Vector2(_at.x, _at.y + _lift)
 
 
 ## Light from a spell falls on them, then dies away.
@@ -345,13 +365,47 @@ func _add_halo() -> void:
 	add_child(_halo)
 
 
-## Takes a hit: a flash, knocked back, then settles.
-func recoil(strength: float, time := 0.34) -> void:
-	var at := lunge()
-	var away := Vector2(strength if is_foe else -strength, 0)
-	create_tween().tween_method(func(v: float): _light.set_shader_parameter("flash", v), 0.75, 0.0, 0.16)
-	var tw := create_tween()
-	tw.tween_method(func(t: float): set_lunge(at + away * sin(minf(1.0, t * 3.2) * PI / 2) * (1.0 - smoothstep(0.3, 1.0, t))), 0.0, 1.0, time)
+## Takes a hit: a flash, knocked back and off balance, then settles. `held` is how long they are held still
+## in it first. Without `lit` there is no flash.
+func recoil(strength: float, time := 0.34, held := 0.0, lit := true) -> void:
+	hold(held)
+	var wait := held + SINK_IN if held > 0.0 else 0.0
+	if lit:
+		var flash := create_tween()
+		flash.tween_method(func(v: float): _light.set_shader_parameter("flash", v), 0.75, 0.30, maxf(wait, 0.02))
+		flash.tween_method(func(v: float): _light.set_shader_parameter("flash", v), 0.30, 0.0, 0.14)
+	var away := strength if is_foe else -strength
+	var from := _knock
+	var tipped := _tip
+	if _knocking != null:
+		_knocking.kill()
+	_knocking = create_tween()
+	if wait > 0.0:
+		_knocking.tween_interval(wait)
+	_knocking.tween_method(func(t: float):
+		var out := sin(minf(1.0, t * 3.6) * PI / 2)
+		var back := 1.0 - smoothstep(0.28, 1.0, t)
+		_knock = lerpf(from, away, out) * back
+		_tip = lerpf(tipped, 0.0 if Settings.still else away * 0.0032, out) * back, 0.0, 1.0, time)
+
+
+## Stops them where they are for a moment, just after a blow has landed. That moment is what makes it heavy.
+func hold(time: float) -> void:
+	if time > 0.0:
+		_hold_in = SINK_IN
+		_hold = time
+
+
+## Light comes up out of the ground and climbs them, from their feet to over their head.
+func light_climbs(c: Color, amount := 0.9, time := 0.7) -> void:
+	if _climb != null:
+		_climb.kill()
+	var tall := FOE_TALL if is_foe else HERO_TALL
+	_climb = create_tween()
+	_climb.tween_method(func(t: float):
+		_light.set_shader_parameter("risen", -10.0 + (tall + 90.0) * t)
+		_light.set_shader_parameter("rising", Color(c, amount * (1.0 - smoothstep(0.6, 1.0, t)))), 0.0, 1.0, time) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## Leaves a fading copy behind, for fast moves.

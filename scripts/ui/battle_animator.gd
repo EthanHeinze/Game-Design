@@ -17,11 +17,15 @@ signal clue_seen(clue: Dictionary, time: float)
 ## The foe has just been reached, or an act turned out to be wrong.
 signal foe_reached
 signal foe_not_reached
+## `id` has just been hit, this hard, from 0 to 1. Below zero, they have been healed.
+signal struck(id: String, weight: float)
 signal drained
 
 const FX_SIZE := 270.0
 const FX_FRAME := 240
 const FX_FPS := 36.0
+## Every picture of a strip.
+const ALL := Vector2i(0, 99)
 ## Where words are written beside the foe: how wide, how far left of its middle, and how far below its top their middle is.
 const WORDS_WIDE := 218
 const WORDS_AWAY := 206.0
@@ -77,6 +81,16 @@ const FX_LIGHT := {
 	"heal": Color(0.60, 1.0, 0.50), "buff": Color(1.0, 0.80, 0.35), "debuff": Color(0.60, 0.35, 0.85),
 	"sparkle": Color(1.0, 0.95, 0.65), "shield": Color(0.55, 0.85, 1.0), "ink": Color(0.25, 0.30, 0.70),
 }
+## The paint each kind of blow leaves in the air.
+const PAINT := {
+	"slash": Color(1.0, 0.74, 0.28), "slash_up": Color(1.0, 0.74, 0.28), "slash_foe": Color(0.80, 0.50, 0.95), "claw": Color(1.0, 0.52, 0.40),
+	"impact": Color(1.0, 0.58, 0.24), "impact_rune": Color(0.35, 0.88, 0.82), "impact_arcane": Color(0.78, 0.50, 1.0), "fire": Color(1.0, 0.50, 0.18),
+	"sparkle": Color(1.0, 0.92, 0.60), "ink": Color(0.36, 0.38, 0.72), "paper": Color(0.98, 0.92, 0.78),
+}
+## What comes out of the Hollowed when they are hit: the violet light where a person used to be.
+const HOLLOW := Color(0.76, 0.52, 1.0)
+## A blow that takes this much HP is as heavy as they come.
+const HEAVIEST := 20.0
 ## The light a caster stands in while a spell gathers.
 const CAST_LIGHT := {
 	"mender": Color(0.45, 1.0, 0.80), "hexer": Color(1.0, 0.55, 0.20), "runesmith": Color(0.35, 0.95, 0.90), "bard": Color(1.0, 0.90, 0.55),
@@ -88,6 +102,8 @@ var foe: Actor
 var foe_id := ""
 var stage: Control
 var princess: Actor
+
+var _brush := Brushwork.new()
 
 var _queue: Array[Dictionary] = []
 var _playing := false
@@ -111,6 +127,7 @@ func setup(p_heroes: Dictionary, p_foe: Actor, p_foe_id: String, p_stage: Contro
 	top_level = true
 	z_index = 20
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_brush)
 
 
 func push(event: Dictionary) -> void:
@@ -263,28 +280,46 @@ func _on_strike(e: Dictionary) -> void:
 	elif _style.has("bolt"):
 		await _throw(_style["bolt"], _attacker.body_center() + Vector2(50, 0), foe.body_center(), 0.17)
 	var effects: Array = _style["fx"]
-	_burst(effects[_swing % effects.size()], foe.body_center() + Vector2(randf_range(-26, 14), randf_range(-26, 26)))
+	var fx: String = effects[_swing % effects.size()]
+	var at := foe.body_center() + Vector2(randf_range(-26, 14), randf_range(-26, 26))
+	_burst(fx, at)
 	_swing += 1
 	_land(e)
-	await _foe_takes(e["lost"], e["blocked"])
+	await _foe_takes(e["lost"], e["blocked"], fx, at)
 
 
-func _foe_takes(lost: int, blocked: int) -> void:
-	var big: bool = lost >= 12 or _style.get("heavy", false)
+## `fx` is what hit them, and `at` where.
+func _foe_takes(lost: int, blocked: int, fx: String, at: Vector2) -> void:
+	var weight := _weight(lost) if lost > 0 else 0.0
+	var held := _held(weight) if lost > 0 else 0.0
+	if blocked > 0:
+		_stand_guard(foe, lost > 0, blocked)
 	if lost == 0:
-		_burst("shield", foe.body_center())
-		_number("Blocked" if blocked > 0 else "0", foe, Kit.SKY, 28)
+		_number("Blocked" if blocked > 0 else "0", foe, Kit.SKY, 32)
+		if blocked > 0 and _attacker != null and _style.get("move", "") in ["dash", "hop"]:
+			_attacker.recoil(16.0, 0.3, 0.0, false) # it throws them off
 	else:
 		foe.set_pose("hurt")
-		foe.recoil(26.0 if big else 12.0)
-		if big:
+		foe.recoil(12.0 + 30.0 * weight, 0.30 + 0.16 * weight, held)
+		if _attacker != null and _attacker != foe:
+			_attacker.hold(held)
+		_brush.hit(at, 1.0, weight, PAINT.get(fx, Kit.SUNNY), PAINT["paper"] if foe_id == "odile" else HOLLOW, foe.feet().y)
+		if weight >= 0.5:
 			Sfx.play_varied("fx_heavy")
-		_number("-%d" % lost, foe, Kit.SUNNY, 62 if big else 50)
+			foe.puff(weight)
+		_number("-%d" % lost, foe, Kit.SUNNY, 44 + roundi(30 * weight))
 		if FOE_STYLE[foe_id].has("debris"):
 			_burst(FOE_STYLE[foe_id]["debris"], foe.body_center() + Vector2(20, -10), false, false)
-	if big:
-		_shake(7.0)
-	await _wait(0.24 if big else 0.15)
+		struck.emit(foe_id, weight)
+		_shake(9.0 * weight, 1.0, held)
+	if _foe_down:
+		# The last blow. The world holds its breath, until _win lets the colour back in.
+		Sfx.play("fx_last")
+		Place.drain(0.75, 0.08)
+		_brush.ripple(at, Color(1.0, 0.95, 0.80), 1.5, 0.6)
+	if held > 0.0:
+		await _pause(held)
+	await _wait(0.13 + 0.11 * weight)
 	if not _foe_down:
 		foe.set_pose("idle")
 
@@ -294,7 +329,7 @@ func _on_burned(e: Dictionary) -> void:
 	_burst("fire", foe.body_center() + Vector2(28, 40))
 	_land(e)
 	_style = {}
-	await _foe_takes(e["lost"], 0)
+	await _foe_takes(e["lost"], 0, "fire", foe.body_center() + Vector2(0, 30))
 	await _wait(0.2)
 
 
@@ -316,9 +351,10 @@ func _on_bite(e: Dictionary) -> void:
 	keeper.travel(Vector2(18, 0), _beat(0.08))
 	Sfx.play_varied("dash")
 	await _wait(0.1)
-	_burst("claw", foe.body_center() + Vector2(randf_range(-26, 14), randf_range(0, 40)))
+	var at := foe.body_center() + Vector2(randf_range(-26, 14), randf_range(0, 40))
+	_burst("claw", at)
 	_land(e)
-	await _foe_takes(e["lost"], e["blocked"])
+	await _foe_takes(e["lost"], e["blocked"], "claw", at)
 	keeper.set_pose("windup")
 	keeper.travel(Vector2.ZERO, _beat(0.08))
 	await _wait(0.06)
@@ -419,33 +455,86 @@ func _on_hit(e: Dictionary) -> void:
 	_land(hits[-1])
 	var worst := 0
 	for h in hits:
-		_hero_takes(h)
 		worst = maxi(worst, h["lost"])
-	var big: bool = worst > 0 and (worst >= 12 or _style.get("heavy", false))
-	if big:
-		_shake(9.0)
-		Sfx.play_varied("fx_heavy")
-	await _wait(0.34 if big else 0.22)
+	# Everybody in it is held for as long as the worst of it.
+	var weight := _weight(worst) if worst > 0 else 0.0
+	var held := _held(weight) if worst > 0 else 0.0
+	for h in hits:
+		_hero_takes(h, held)
+	if worst > 0:
+		foe.hold(held)
+		_shake(11.0 * weight, -1.0, held)
+		if weight >= 0.5:
+			Sfx.play_varied("fx_heavy")
+	elif _style["move"] in ["dash", "hop"]:
+		foe.recoil(18.0, 0.3, 0.0, false) # nobody gave way
+	if held > 0.0:
+		await _pause(held)
+	await _wait(0.20 + 0.14 * weight)
 	for h in hits:
 		var u: Unit = h["units"][h["target"]]
 		if not u.is_alive():
-			Sfx.play("hero_down")
+			_falls(heroes[h["target"]])
 		heroes[h["target"]].set_pose("idle" if u.is_alive() else "down")
 
 
-func _hero_takes(h: Dictionary) -> void:
+func _hero_takes(h: Dictionary, held: float) -> void:
 	var a: Actor = heroes[h["target"]]
-	_burst(_style["fx"], a.body_center() + Vector2(randf_range(-8, 8), randf_range(-8, 8)), true)
+	var at := a.body_center() + Vector2(randf_range(-8, 8), randf_range(-8, 8))
+	_burst(_style["fx"], at, true)
 	if h["blocked"] > 0:
-		_burst("shield", a.body_center() + Vector2(12, 0))
+		_stand_guard(a, h["lost"] > 0, h["blocked"])
 	if h["lost"] == 0:
-		_number("Blocked", a, Kit.SKY, 24)
-		a.recoil(4.0)
-	else:
-		Sfx.play_varied("hero_hurt")
-		a.set_pose("hurt")
-		a.recoil(14.0)
-		_number("-%d" % h["lost"], a, Kit.CORAL, 48)
+		_number("Blocked", a, Kit.SKY, 28)
+		return
+	var weight := _weight(h["lost"])
+	Sfx.play_varied("hero_hurt")
+	a.set_pose("hurt")
+	a.recoil(10.0 + 18.0 * weight, 0.30 + 0.16 * weight, held)
+	_brush.hit(at, -1.0, weight * 0.8, PAINT.get(_style["fx"], Kit.CORAL), Kit.CORAL, a.feet().y)
+	_number("-%d" % h["lost"], a, Kit.CORAL, 42 + roundi(22 * weight))
+	struck.emit(a.id, weight)
+
+
+## One of ours goes down. The colour goes with them for a moment.
+func _falls(a: Actor) -> void:
+	Sfx.play("hero_down")
+	Place.drain(0.65, 0.12)
+	create_tween().tween_callback(func(): Place.refill(a.feet(), 1.1)).set_delay(0.55)
+
+
+## Behind a shield: heels dug in if it holds, bits of it everywhere if it doesn't.
+func _stand_guard(a: Actor, broken: bool, blocked: int) -> void:
+	var weight := clampf(blocked / HEAVIEST, 0.2, 1.0)
+	_burst("shield", a.body_center(), false, false, Vector2i(7, 17) if broken else Vector2i(4, 6))
+	_brush.guard(_shield_spot(a), -1.0 if a.is_foe else 1.0, broken, weight)
+	Sfx.play_varied("fx_break" if broken else "fx_blocked")
+	if broken:
+		return
+	a.stretch(Vector2(1.10, 0.90))
+	a.recoil(6.0 + 8.0 * weight, 0.32, 0.0, false)
+	a.puff(0.4 + 0.5 * weight)
+
+
+func _shield_spot(a: Actor) -> Vector2:
+	return a.body_center() + Vector2(a.size.x * (-0.20 if a.is_foe else 0.36), 0)
+
+
+## How heavy a blow is, from 0 to 1.
+func _weight(lost: int) -> float:
+	return clampf(lost / HEAVIEST + (0.25 if _style.get("heavy", false) else 0.0), 0.12, 1.0)
+
+
+## How long everybody is held still in it. Light taps don't stop anything.
+func _held(weight: float) -> float:
+	return _beat(0.17 if _foe_down else 0.10 * smoothstep(0.12, 0.8, weight))
+
+
+## Real seconds, for keeping step with something that has already been timed.
+func _pause(seconds: float) -> void:
+	var tw := create_tween()
+	tw.tween_interval(seconds)
+	await tw.finished
 
 
 func _on_rage(e: Dictionary) -> void:
@@ -487,8 +576,14 @@ func _on_reached(e: Dictionary) -> void:
 	await _send_home()
 	await _say_act(e["act"], false)
 	foe.set_pose("idle")
+	# Everything goes quiet, and then the colour comes back into the world from where they stand.
+	Place.drain(0.9, _beat(0.35))
+	await _wait(0.45)
 	_warm()
-	Sfx.play("rest")
+	Sfx.play("fx_wake")
+	Place.refill(foe.feet(), _beat(2.2))
+	foe.light_climbs(Color(1.0, 0.82, 0.42), 0.6, 1.5)
+	_flower_field()
 	await _wait(0.45)
 	_land(e)
 	foe_reached.emit()
@@ -568,6 +663,22 @@ func _dismiss(c: Control, time: float) -> void:
 		Motion.fade_out(c, time).finished.connect(c.queue_free)
 
 
+## Marigolds come up around them, and then around everybody, as the colour gets there.
+func _flower_field() -> void:
+	var from := foe.feet()
+	_brush.bloom(from, 120.0, 1.0, 3.0)
+	_brush.bloom(from + Vector2(0, 4), 70.0, 0.6, 2.8, 0.25)
+	for id in heroes:
+		var a: Actor = heroes[id]
+		if a.pose == "down":
+			continue
+		var delay := 0.35 + absf(a.feet().x - from.x) / 900.0
+		_brush.bloom(a.feet(), 44.0, 0.4, 2.0, delay)
+		a.create_tween().tween_callback(a.light_climbs.bind(Color(1.0, 0.82, 0.42), 0.6, 0.9)).set_delay(delay)
+	for i in 14:
+		_brush.petal(from + Vector2(randf_range(-150, 130), randf_range(-90, 0)), randf_range(0.2, 1.8))
+
+
 ## The light that stays on them from now on, wherever they go.
 func _warm() -> void:
 	foe.lit_by(Color(1.0, 0.82, 0.45), 0.5, 2.4)
@@ -606,20 +717,44 @@ func _on_effect(e: Dictionary) -> void:
 	var kind: String = e["kind"]
 	for id in e["targets"]:
 		var a: Actor = foe if id == foe_id else heroes[id]
-		_burst(EFFECT_FX.get(kind, "sparkle"), a.body_center() + Vector2(0, -6))
+		# A shield going up comes together. Only a broken one flies apart.
+		_burst(EFFECT_FX.get(kind, "sparkle"), a.body_center() + Vector2(0, -6), false, true, Vector2i(0, 6) if kind == "block" else ALL)
 		match kind:
-			"heal" when e["amount"] > 0: _number("+%d" % e["amount"], a, Kit.LEAF, 38)
-			"block": _number("+%d" % e["amount"], a, Kit.SKY, 34)
+			"heal" when e["amount"] > 0: _heal(a, e["amount"])
+			"block":
+				_number("+%d" % e["amount"], a, Kit.SKY, 34)
+				_brush.raise_guard(_shield_spot(a), -1.0 if a.is_foe else 1.0)
+				a.stretch(Vector2(1.06, 0.94))
+			"strength": a.light_climbs(Color(1.0, 0.72, 0.28), 0.8, 0.5)
 			"lose_hp":
 				Sfx.play_varied("hero_hurt")
 				a.set_pose("hurt")
 				a.recoil(6.0)
-			"revive": a.set_pose("cast")
+			"revive":
+				a.set_pose("cast")
+				a.light_climbs(Color(1.0, 0.86, 0.50), 1.0, 0.9)
+				_brush.bloom(a.feet(), 56.0, 1.0, 1.1)
+				Sfx.play("fx_bloom")
 			"expose", "weaken", "burn": a.shiver(_beat(0.2))
 	await _wait(0.2)
 	for id in e["targets"]:
 		if kind in ["lose_hp", "revive"]:
 			heroes[id].set_pose("idle")
+
+
+## Light comes up through them, and marigolds open at their feet. The more was healed, the more of both.
+func _heal(a: Actor, amount: int) -> void:
+	var much := clampf(amount / 14.0, 0.15, 1.0)
+	_number("+%d" % amount, a, Kit.LEAF, 36 + roundi(18 * much))
+	struck.emit(a.id, -much)
+	a.stretch(Vector2(0.94, 1.06 + 0.05 * much))
+	if a == foe and _warmth == null: # nothing grows for the Hollowed
+		a.light_climbs(HOLLOW, 0.8, 0.7)
+		return
+	a.light_climbs(Color(0.80, 1.0, 0.45), 0.6 + 0.4 * much, 0.75)
+	_brush.bloom(a.feet(), 40.0 + 20.0 * much, much)
+	if much >= 0.5:
+		Sfx.play_varied("fx_bloom")
 
 
 func _send_home() -> void:
@@ -651,6 +786,7 @@ func _win() -> void:
 		Motion.fade_out(_warmth, 0.7)
 	Sfx.play("foe_defeat")
 	_burst("impact_arcane", foe.body_center(), false, false)
+	Place.refill(foe.body_center(), 1.0)
 	for i in 4:
 		_burst("buff" if i == 0 else "sparkle", foe.body_center() + Vector2(randf_range(-70, 70), randf_range(-60, 40)), false, false)
 	var tw := foe.fade_away(0.9)
@@ -707,8 +843,8 @@ func _show_frame(atlas: AtlasTexture, i: int) -> void:
 	atlas.region.position = Vector2(i % across, floori(i / float(across))) * FX_FRAME
 
 
-## Plays a strip once, centred on `at`, with its sound.
-func _burst(path: String, at: Vector2, mirrored := false, heard := true) -> void:
+## Plays a strip once, centred on `at`, with its sound. `span` is the first and last of its pictures to use.
+func _burst(path: String, at: Vector2, mirrored := false, heard := true, span := ALL) -> void:
 	if heard and FX_SOUNDS.has(path):
 		Sfx.play_varied(FX_SOUNDS[path])
 	if FX_LIGHT.has(path):
@@ -717,11 +853,15 @@ func _burst(path: String, at: Vector2, mirrored := false, heard := true) -> void
 	t.flip_h = mirrored
 	t.position = at - t.size / 2
 	var atlas: AtlasTexture = t.texture
-	var frames := _frames(atlas)
+	var last := mini(_frames(atlas) - 1, span.y)
+	var frames := last - span.x + 1
 	var tw := t.create_tween()
 	for i in frames:
-		tw.tween_callback(_show_frame.bind(atlas, i))
+		tw.tween_callback(_show_frame.bind(atlas, span.x + i))
 		tw.tween_interval(1.0 / FX_FPS)
+	if last < _frames(atlas) - 1: # stops part way, so its last picture stays while it fades
+		tw.tween_interval(7.0 / FX_FPS)
+		frames += 7
 	tw.tween_callback(t.queue_free)
 	# The painted frames grow and fade by themselves; this only adds a little follow-through.
 	var time := frames / FX_FPS
@@ -783,12 +923,15 @@ func _number(text: String, over: Actor, color: Color, font_size: int, time := 0.
 	tw.tween_callback(l.queue_free)
 
 
-func _shake(amount: float) -> void:
-	if not Settings.shake or Settings.still:
+## The field is knocked the way the blow went, once everybody lets go of it, and rocks back.
+func _shake(amount: float, way := 1.0, after := 0.0) -> void:
+	if not Settings.shake or Settings.still or amount < 2.5:
 		return
-	Place.jolt(Vector2(amount * 1.6, amount * 0.5))
+	if after > 0.0:
+		await _pause(after + Actor.SINK_IN)
+	Place.jolt(Vector2(amount * 1.6 * way, amount * 0.5))
 	var rest: Vector2 = stage.get_meta("rest", stage.position)
 	stage.set_meta("rest", rest) # a second blow may land while it is still moving
 	var tw := stage.create_tween()
 	tw.tween_method(func(t: float):
-		stage.position = rest + (Vector2(sin(t * 50), cos(t * 37)) * amount * (1.0 - t)), 0.0, 1.0, 0.25)
+		stage.position = rest + Vector2(cos(t * 21) * way, sin(t * 33) * 0.45) * amount * pow(1.0 - t, 2), 0.0, 1.0, 0.34)

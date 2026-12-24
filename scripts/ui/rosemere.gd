@@ -36,6 +36,7 @@ var _next := 0
 var _waiting: Tween
 var _count: Label
 var _slip: VBoxContainer
+var _brush := Brushwork.new()
 var _strings: Array[PackedVector2Array] = []
 
 
@@ -43,12 +44,6 @@ var _strings: Array[PackedVector2Array] = []
 static func light(awake: int, total: int) -> String:
 	var part := float(awake) / maxi(total, 1)
 	return "rosemere_dawn" if part >= DAWN else ("rosemere_dusk" if part >= DUSK else "rosemere_night")
-
-
-## What friends call them.
-static func short_name(person: Dictionary) -> String:
-	var words: PackedStringArray = person["name"].split(" ")
-	return " ".join(words.slice(0, 2)) if words[0] == "Sir" else words[0]
 
 
 ## `news` is Kingdom.news, or [] to show everybody as they are. Call tell() to go through it.
@@ -64,6 +59,7 @@ func setup(kingdom: Kingdom, news := []) -> Rosemere:
 		_shown[n["person"]["id"]] = "asleep" if n["awake"] else "away"
 	_hang(everybody)
 	_furnish()
+	add_child(_brush)
 	return self
 
 
@@ -93,7 +89,7 @@ func _hang(everybody: Array) -> void:
 			var p: Dictionary = everybody[at]["person"]
 			at += 1
 			var spot := _on_string((EDGE + slot * (i + 0.5)) / 1280.0, y)
-			var l := RosemerePicture.new().setup(p["id"], short_name(p), _shown[p["id"]], tall, minf(slot, 120.0))
+			var l := RosemerePicture.new().setup(p["id"], PeopleLibrary.short_name(p), _shown[p["id"]], tall, minf(slot, 120.0))
 			l.position = spot - Vector2(l.size.x / 2, 0)
 			l.pressed.connect(_on_picked.bind(p))
 			add_child(l)
@@ -152,6 +148,7 @@ func _furnish() -> void:
 
 func _show_count() -> void:
 	var states := _shown.values()
+	Music.play("town", Music.town_layers(float(states.count("awake")) / states.size()))
 	_count.text = "%d home, %d awake" % [states.size() - states.count("away"), states.count("awake")]
 
 
@@ -181,7 +178,7 @@ func _on_picked(person: Dictionary) -> void:
 	hurry()
 	for id in _pictures:
 		_pictures[id].choose(id == person["id"])
-	var who := {"who": person["name"], "short": short_name(person)}
+	var who := {"who": person["name"], "short": PeopleLibrary.short_name(person)}
 	match _shown[person["id"]]:
 		"awake": say(person["name"], [person["home"], person["memory"]], person["id"])
 		"asleep": say(person["name"], [Story.ROSEMERE_ASLEEP.format(who)], "asleep")
@@ -208,7 +205,11 @@ func _tell_next() -> void:
 	var n: Dictionary = _news[_next]
 	var state := "awake" if n["awake"] else "asleep"
 	_hang_up(n, state)
-	Sfx.play("release" if n["awake"] else "fx_sparkle")
+	Sfx.play("fx_wake" if n["awake"] else "fx_sparkle")
+	if n["awake"]: # a few petals from under their picture, and never over the face
+		var p: Control = _pictures[n["person"]["id"]]
+		for i in 9:
+			_brush.petal(p.global_position + Vector2(randf() * p.size.x, p.size.y - 16.0), 0.15 + i * 0.08)
 	var who := {"who": n["person"]["name"]}
 	if n["awake"]:
 		say(Story.ROSEMERE_WOKE.format(who), [n["person"]["home"]], n["person"]["id"])

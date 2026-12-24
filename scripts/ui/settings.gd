@@ -9,10 +9,11 @@ const SPEEDS := {"Normal": 1.0, "Fast": 1.6, "Fastest": 2.5}
 static var volume := 1.0
 static var volume_fights := 1.0
 static var volume_menus := 1.0
+static var volume_music := 0.8
 ## How fast fights play out: a key of SPEEDS.
 static var speed := "Normal"
 static var shake := true
-## Reduced motion: no wind, no idle habits, and the scenery doesn't follow the pointer.
+## Reduced motion: no wind, no idle habits, no flying paint, and the scenery doesn't follow the pointer.
 static var still := false
 ## Ask before ending a turn with Energy left and something to spend it on.
 static var ask := false
@@ -27,6 +28,7 @@ static func read() -> void:
 	volume = clampf(file.get_value("sound", "volume", 0.0 if file.get_value("sound", "muted", false) else 1.0), 0.0, 1.0)
 	volume_fights = clampf(file.get_value("sound", "fights", 1.0), 0.0, 1.0)
 	volume_menus = clampf(file.get_value("sound", "menus", 1.0), 0.0, 1.0)
+	volume_music = clampf(file.get_value("sound", "music", 0.8), 0.0, 1.0)
 	speed = file.get_value("play", "speed", "Normal")
 	if not SPEEDS.has(speed):
 		speed = "Normal"
@@ -41,6 +43,7 @@ static func write() -> void:
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "fights", volume_fights)
 	file.set_value("sound", "menus", volume_menus)
+	file.set_value("sound", "music", volume_music)
 	file.set_value("play", "speed", speed)
 	file.set_value("play", "shake", shake)
 	file.set_value("play", "still", still)
@@ -54,6 +57,7 @@ static func reset() -> void:
 	volume = 1.0
 	volume_fights = 1.0
 	volume_menus = 1.0
+	volume_music = 0.8
 	speed = "Normal"
 	shake = true
 	still = false

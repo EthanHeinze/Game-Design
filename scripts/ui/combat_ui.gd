@@ -92,6 +92,7 @@ func start(p_combat: CombatState) -> void:
 	combat.log_added.connect(func(text): _log_text.append_text(text + "\n"))
 	combat.combat_ended.connect(_on_combat_ended)
 	combat.start()
+	_refresh_music()
 	_enter()
 
 
@@ -184,6 +185,7 @@ func _build_layout() -> void:
 	_animator.synced.connect(_on_synced)
 	_animator.item_used.connect(func(holder, item): Motion.pop(_plates[holder]["items"][item], 1.6))
 	_animator.clue_seen.connect(_on_clue_seen)
+	_animator.struck.connect(_on_struck)
 	_animator.foe_reached.connect(_on_foe_reached)
 	_animator.foe_not_reached.connect(func(): Motion.pop(_enemy_status, 1.2))
 	_animator.foe_moving.connect(func(move):
@@ -192,6 +194,22 @@ func _build_layout() -> void:
 		_intent_name.text = "%s!" % move
 		_intent_name.add_theme_color_override("font_color", Kit.DANGER)
 		Motion.pop(_intent_panel, 1.1))
+
+
+## Their plate is knocked too, or lifts a little when they are healed.
+func _on_struck(id: String, weight: float) -> void:
+	if Settings.still:
+		return
+	var ours := _plates.has(id)
+	var plate: Control = _plates[id]["panel"] if ours else _enemy_plate
+	if weight < 0.0:
+		Motion.pop(plate, 1.05)
+		return
+	var way := -1.0 if ours else 1.0
+	var m := Motion.of(plate)
+	m.offset = Vector2(way * (4.0 + 12.0 * weight), 2.0 + 5.0 * weight)
+	m.turn = way * (0.012 + 0.024 * weight)
+	m.settle(0.35)
 
 
 ## The shade, and the question written on it.
@@ -618,6 +636,21 @@ func _refresh_units() -> void:
 			_show_still()
 	for u in combat.party:
 		_refresh_plate(u)
+	_refresh_music()
+
+
+## The music follows what is on screen, not the rules, which may be ahead of it.
+func _refresh_music() -> void:
+	if combat.reached and not _waking and combat.current_intent() == CombatState.STILL:
+		Music.play("title", {"quiet": 1.0}) # they have remembered who they are
+		return
+	var e: Unit = _shown[combat.enemy.id]
+	var worst := 1.0
+	for u in combat.party:
+		worst = minf(worst, float(_shown[u.id].hp) / _shown[u.id].max_hp)
+	var boss: bool = combat.foe["tier"] in ["boss", "final"]
+	Music.play("boss" if boss else "fight",
+		Music.fight_layers(boss, combat.turn, 1.0 - float(e.hp) / e.max_hp, worst, worst <= 0.0, combat.second_phase))
 
 
 func _refresh_controls() -> void:
@@ -965,6 +998,8 @@ func _on_end_turn() -> void:
 func _on_combat_ended(won: bool) -> void:
 	if _animator.is_busy():
 		await _animator.drained
+	if Music.song() != "title":
+		Music.hush()
 	var pause := create_tween()
 	pause.tween_interval(0.5)
 	await pause.finished

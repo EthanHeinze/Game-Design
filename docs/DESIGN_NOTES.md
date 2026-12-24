@@ -127,6 +127,23 @@ At the gate, up to five awake neighbours each offer a gift and you take two at m
 choice, not more power, so most gifts have a cost. A remembered Echo can be taken as one of the two, and
 counts as binding a spirit. Each campaign tells the story from the beginning, but whoever is home stays home.
 
+## Scenes that answer the player
+
+`scripts/data/scene_library.gd` holds the words and `scripts/run/storyteller.gd` picks them. The campaign keeps a
+list of what became of every spirit (`RunState.deeds`) and every choice made in an encounter (`RunState.choices`).
+
+- **On the road:** at most two short scenes an act, never straight after an encounter, a campfire or a meeting.
+  Whatever says most about this campaign goes first, and scenes that Rosemere hasn't heard before go ahead
+  of ones that it has. About 60 so far: people who were bound or woken, choices that come back, and who is in the party.
+- **Second thoughts:** some scenes let the player give a bound spirit back. The Echo leaves the deck, the count
+  changes, and they go home (awake, if they were reached in the fight).
+- **Everywhere else:** a second line at the campfire, the pedlar's greeting, what the princess says when an act
+  ends, what Hazel says to the party in the reveal, the last lines of a defeat, and two pages after the ending: what became of each hero, and up to four loose ends.
+- **The rules for writing one** are at the top of `scene_library.gd`. The plot never depends on a scene, nobody
+  explains a clue, and a test checks that everybody who is named is really there.
+
+**GUESS: what each scene gives.** Most heal a little or pay a few silver.
+
 ## Campaign
 
 Three acts, each a branching map of five rooms and a boss: The Empty Fields (the Stone Giant),
@@ -202,10 +219,10 @@ The enemy's panel shows its final number, with the working under it when somethi
 
 | | Campaigns won | Last fight won, once reached |
 | --- | --- | --- |
-| Release all, trust Hazel | 55% | 79% |
-| Release all, leave Hazel | 59% | 76% |
-| Bind all, trust Hazel | 53% | 58% |
-| Bind all, leave Hazel | 45% | 48% |
+| Release all, trust Hazel | 60% | 81% |
+| Release all, leave Hazel | 61% | 77% |
+| Bind all, trust Hazel | 53% | 57% |
+| Bind all, leave Hazel | 47% | 50% |
 
 The bot reaches every foe it can, because it reasons from the clues without mistakes. Turning that off hardly
 changes how often it wins. In a sweep of 500 campaigns for each gift, all but one landed within 5 points of
